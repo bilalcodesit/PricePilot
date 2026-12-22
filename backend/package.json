@@ -1,0 +1,16 @@
+{
+  "name": "@pricepilot/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-side provider adapters and scheduled jobs. Holds secrets; never bundled into the extension or dashboard.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pricepilot/shared": "^0.1.0"
+  }
+}

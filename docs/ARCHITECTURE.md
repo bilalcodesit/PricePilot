@@ -1,0 +1,148 @@
+# PricePilot — Technical Architecture
+
+> Status: Milestone 3 (product detection on Currys). Sections marked *(planned)* describe the
+> target design that later milestones implement.
+
+## 1. System overview
+
+```
+┌────────────────────────── User's browser ──────────────────────────┐
+│                                                                     │
+│  Retailer product page                                              │
+│     │  content script (retailer-specific adapter, read-only)        │
+│     ▼                                                               │
+│  Background service worker ◄────► chrome.storage (settings, cache)  │
+│     │   ▲                                                           │
+│     │   └── Popup  /  Side panel (React UI)                         │
+│     │                                                               │
+└─────┼───────────────────────────────────────────────────────────────┘
+      │  HTTPS + user's Supabase session token (no secrets)
+      ▼
+┌──────────────────────────── Supabase ───────────────────────────────┐
+│  Auth  ·  Postgres (+ Row Level Security)  ·  Edge Functions         │
+│                                                                      │
+│  Edge Functions:  compare · watchlist · alerts      (planned)        │
+│  Cron jobs:       collect-prices · check-alerts     (planned)        │
+│         │                                                            │
+│         ▼                                                            │
+│  Provider registry ──► Mock provider (demo)                          │
+│                    ──► Awin feed provider (live, planned)            │
+│                    ──► Amazon product API provider (live, planned)   │
+└──────────────────────────────────────────────────────────────────────┘
+      ▲
+      │  same Supabase APIs
+┌─────┴──────────────┐
+│ Web dashboard      │  React app hosted on Vercel
+└────────────────────┘
+```
+
+## 2. Packages (npm workspaces monorepo)
+
+| Package | Path | Responsibility | Can hold secrets? |
+|---|---|---|---|
+| `@pricepilot/shared` | `packages/shared` | Domain types, money/price parsing, retailer registry, data-mode rules, provider interface. Pure TypeScript, no browser/server APIs. | No |
+| `@pricepilot/ui` | `packages/ui` | Design tokens (`theme.css`) and React components. | No |
+| `@pricepilot/extension` | `extension` | Chrome MV3 extension. | **No** — shipped to users |
+| `@pricepilot/dashboard` | `dashboard` | Web dashboard. | **No** — shipped to browsers |
+| `@pricepilot/backend` | `backend` | Provider adapters, matching/scoring services, scheduled jobs. | Yes (via env vars, server-side only) |
+| — | `supabase` | SQL migrations, RLS policies, Edge Function entry points. | Yes (Supabase secrets) |
+
+**Why a monorepo with shared packages?** Price parsing, product matching and
+the deal score must give identical answers everywhere. One implementation,
+imported by each app, prevents the copies drifting apart. Shared packages are
+consumed as TypeScript source (no separate build step); Vite and Vitest
+compile them directly.
+
+## 3. Key design decisions
+
+1. **Money as integer pence.** Avoids floating-point rounding errors.
+2. **Every price has a `source`** — `demo`, `live` or `user_observed`.
+   `isSourceAllowed(mode, source)` in `packages/shared/src/config.ts` is the
+   single rule deciding what may be shown. Demo data is stored separately
+   (planned: separate `demo` schema / seeded fixtures) and never written to
+   the real `price_observations` table.
+3. **Strict over clever.** Parsers and matchers return explicit errors
+   (`invalid_format`, `unsupported_currency`, low match confidence) instead of
+   guessing. The UI explains missing information rather than hiding it.
+4. **Retailer-specific extraction adapters** (`extension/src/content/adapters`). Each
+   adapter first reads structured data the retailer publishes (JSON-LD
+   `schema.org/Product`), then Open Graph tags, checks that the data belongs to
+   this page, and reports a confidence level. One generic selector is never used for all sites.
+   Detected prices are `user_observed`. They are shown on their own in both
+   modes and never enter a sample comparison.
+5. **MV3 service-worker resilience.** Chrome suspends the background worker
+   when idle. All listeners are registered synchronously at top level; no
+   important state lives in memory — it lives in `chrome.storage`. Scheduled
+   work uses `chrome.alarms` (planned), which survives suspension.
+6. **Minimum permissions.** Currently `storage`, `sidePanel` and
+   access to `www.currys.co.uk`. Other retailer domains, `notifications` and
+   `alarms` are added only in the milestone that needs them (see
+   `docs/SECURITY.md`).
+
+## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys; the rest planned, M5)*
+
+1. User opens e.g. a Currys product page.
+2. Content script picks the Currys adapter → extracts name, brand, model,
+   GTIN/MPN, price, availability → sanitises & validates → sends to the
+   background worker.
+3. Background worker checks the message and keeps the detection per tab in
+   `chrome.storage.session` (never written to disk). *Planned:* it then asks the backend
+   `compare` function for offers (with the user's session token, or
+   anonymously in demo mode).
+4. Backend queries active providers via the registry, runs exact matching
+   (identifier match → model normalisation → variant attribute checks:
+   capacity, size, colour, generation), assigns a confidence score, and
+   returns only exact matches above threshold; near-misses are returned
+   separately and labelled "similar, not identical".
+5. Side panel shows cheapest verified offer, comparison table, price history
+   and deal score with reasons.
+
+## 5. Data flow — price tracking & alerts *(planned, M6)*
+
+1. Supabase Cron runs `collect-prices` on a schedule (e.g. every 6 hours,
+   bounded by provider rate limits and feed refresh frequency).
+2. For each tracked listing, the job asks its provider for the current price,
+   updates `retailer_listings`, and inserts a `price_observations` row.
+3. `check-alerts` compares latest prices with active `price_alerts`; when a
+   target is met and the alert hasn't fired for this price drop
+   (deduplication via `last_notified_at` + last notified price), it records an
+   `alert_events` row and dispatches notifications per user preferences.
+4. The extension polls for new alert events via `chrome.alarms` and shows a
+   Chrome notification (production could add email / web push).
+
+## 6. Database *(planned, M4)*
+
+Tables: `profiles` (1:1 with `auth.users`; subscription status), `products`,
+`product_identifiers`, `retailer_listings`, `price_observations`,
+`watchlist_items`, `price_alerts`, `alert_events`, `comparison_history`,
+`notification_preferences`.
+
+- Catalogue tables (`products`, `retailer_listings`, `price_observations`):
+  readable by everyone, writable only by the service role (backend jobs).
+- User tables: RLS policy `user_id = auth.uid()` for every operation.
+- Indexes on foreign keys, `(listing_id, observed_at desc)` for history
+  queries, GTIN/MPN lookups, and active alerts by product.
+
+## 7. Operating modes
+
+| | Demo | Live |
+|---|---|---|
+| Provider(s) | Mock provider only | Configured authorised providers only |
+| Labels | "Sample data" on every price | "Verified price" / "Seen on page" |
+| Writes to real history | Never | Yes (scheduled jobs) |
+| Accounts needed | None | Supabase + provider credentials |
+
+Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) and stored in the
+extension's settings. Unknown values fall back to demo.
+
+## 8. Testing strategy
+
+- **Unit tests** (Vitest) next to code: `*.test.ts`.
+- **Extraction tests**: HTML fixtures in `extension/src/content/fixtures/`.
+  The Currys one is a hand-written stand-in, not a saved page.
+- **Extension check** (`npm run test:extension`): the built extension in real
+  Chrome against that stand-in. No live network calls in any test.
+- **Database tests** (M4): migrations + RLS policies run against a local
+  Supabase instance.
+- `npm run check` = type-check + tests + build. Must pass before a
+  milestone is marked complete.

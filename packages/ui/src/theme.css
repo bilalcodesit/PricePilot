@@ -1,0 +1,123 @@
+/*
+ * PricePilot design tokens (Tailwind CSS v4 theme).
+ *
+ * Import AFTER `@import "tailwindcss";` in each app's entry stylesheet.
+ * Every colour, radius, shadow and font used in the product comes from here,
+ * which is what keeps the extension and dashboard visually consistent.
+ */
+
+@theme {
+  /* ── Typography ─────────────────────────────────────────── */
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+
+  /* ── Neutral scale (brand navies + text sit on this scale) ─ */
+  --color-gray-25: #fcfcfd;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f2f4f7;
+  --color-gray-200: #eaecf0;
+  --color-gray-300: #d0d5dd;
+  --color-gray-400: #98a2b3;
+  --color-gray-500: #667085;
+  --color-gray-600: #475467;
+  --color-gray-700: #344054; /* brand: body text */
+  --color-gray-800: #1d2939; /* brand: secondary navy */
+  --color-gray-900: #101828; /* brand: primary navy */
+
+  /* ── Semantic brand aliases ─────────────────────────────── */
+  --color-navy: #101828;
+  --color-navy-secondary: #1d2939;
+  --color-canvas: #eceff3;
+  --color-surface: #ffffff;
+  --color-ink: #344054;
+  --color-ink-strong: #101828;
+  --color-ink-muted: #556074;
+  --color-line: #d9dee6;
+
+  /* ── Price ticket yellow: only ever used for THE price on screen ─ */
+  --color-ticket: #ffd92e;
+
+  /* ── Accent green (savings, positive, primary action) ───── */
+  --color-accent-50: #ecfdf3;
+  --color-accent-100: #d1fadf;
+  --color-accent-200: #a6f4c5;
+  --color-accent-500: #1fb978;
+  --color-accent-600: #16a36a; /* brand */
+  --color-accent-700: #108656;
+  --color-accent-800: #0c6b45;
+
+  /* ── Secondary blue (information, links, live data) ─────── */
+  --color-info-50: #eff6ff;
+  --color-info-100: #dbeafe;
+  --color-info-500: #3b82f6; /* brand */
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
+
+  /* ── Status ─────────────────────────────────────────────── */
+  --color-warning-50: #fffaeb;
+  --color-warning-100: #fef0c7;
+  --color-warning-600: #dc6803;
+  --color-warning-700: #b54708;
+  --color-danger-50: #fef3f2;
+  --color-danger-100: #fee4e2;
+  --color-danger-600: #d92d20;
+  --color-danger-700: #b42318;
+
+  /* ── Radius ─────────────────────────────────────────────── */
+  --radius-card: 0.25rem; /* 4px, like a cut card ticket */
+  --radius-control: 0.25rem;
+
+  /* ── Elevation: flat. Only things that float get a shadow. ─ */
+  --shadow-xs: 0 1px 2px 0 rgb(16 24 40 / 0.05);
+  --shadow-card: none;
+  --shadow-raised: 0 4px 8px -2px rgb(16 24 40 / 0.08), 0 2px 4px -2px rgb(16 24 40 / 0.04);
+  --shadow-focus: 0 0 0 4px rgb(22 163 106 / 0.18);
+
+  /* ── Motion (restrained) ────────────────────────────────── */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-600);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Chrome gives extension pages its own body font and size. Take them back.
+ * Must stay outside any @layer: layered rules lose to Chrome's.
+ */
+html body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+}
+
+/* Condensed numerals, as printed on shelf-edge tickets. */
+@utility numerals {
+  font-stretch: 75%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

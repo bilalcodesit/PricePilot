@@ -1,0 +1,6 @@
+@import "@fontsource-variable/archivo/wdth.css";
+@import "tailwindcss";
+@import "@pricepilot/ui/theme.css";
+
+/* Tell Tailwind to scan the shared component library for class names. */
+@source "../../packages/ui/src";

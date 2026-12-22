@@ -1,0 +1,45 @@
+# Security & privacy architecture
+
+## Principles
+
+1. **No secrets in shipped code.** The extension and dashboard are downloaded
+   by users and can be inspected. They only ever contain *public* values
+   (`VITE_*` variables: Supabase URL and anon key). Provider API keys, the
+   Supabase service-role key and Stripe keys exist only in Supabase/Vercel
+   server environments.
+2. **Database access is controlled by Row Level Security**, not by hiding
+   keys. Every user-owned table restricts all operations to
+   `user_id = auth.uid()`. Catalogue tables are read-only to clients.
+3. **Collect the minimum.** Accounts store an email and subscription status.
+   No browsing history is sent to the backend — only the product the user
+   chooses to compare/save. Logs never contain page contents or personal data.
+4. **Treat page content as hostile.** Everything extracted from retailer pages
+   is validated (prices via `parseGbpPrice`, URLs via `retailerFromUrl`),
+   length-limited and rendered as text by React (no `dangerouslySetInnerHTML`).
+5. **Validate at every boundary.** Backend functions validate request bodies
+   and reject anything unexpected; extension messages are checked for sender
+   and shape.
+
+## Extension permissions
+
+| Permission | Why | Added in |
+|---|---|---|
+| `storage` | Save settings and cached detections across service-worker restarts | M1 ✅ |
+| `sidePanel` | Show the PricePilot side panel | M1 ✅ |
+| Page access: `www.currys.co.uk` only | Read the product on the page being viewed | M3 ✅ |
+| Page access: each further retailer domain | Same, added with its adapter | Later |
+| `alarms` | Periodically check for alert events after the worker sleeps | M6 |
+| `notifications` | Price-drop alerts | M6 |
+
+Not requested: `tabs`, `<all_urls>`, `history`, `cookies`, `webRequest`.
+
+## Environment variables
+
+See `.env.example`. Rule: **never prefix a secret with `VITE_`** — Vite embeds
+`VITE_*` values into the shipped bundle.
+
+## Content Security Policy
+
+Manifest V3's default extension CSP applies (`script-src 'self'`): no remote
+code, no `eval`. Fonts are bundled locally, so no third-party requests occur
+when opening the popup.
