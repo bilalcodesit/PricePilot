@@ -101,7 +101,8 @@ export function Layout() {
       </SaveErrors>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-3 px-6 pb-8 pt-4 text-xs text-ink-muted">
-        <span>{DATA_MODE === 'demo' && 'Unless a price is marked "Seen on page", it and its price history are made up, for testing. They are not real shop prices.'}</span>
+        <span>{DATA_MODE === 'demo' && 'Unless a price is marked "Seen on page", it and its price history are made up, for testing. They are not real shop prices.'}
+          {DATA_MODE === 'live' && "Prices can change after we read them. Check the shop's page before you buy."}</span>
         <NavLink to="/design-system" className="hover:underline">
           Design system
         </NavLink>

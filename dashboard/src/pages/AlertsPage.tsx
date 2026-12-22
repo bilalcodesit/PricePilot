@@ -18,7 +18,11 @@ import { NothingSaved } from '../components/NothingSaved';
 import { SavedProductCell } from '../components/ProductCell';
 import { TargetForm } from '../components/TargetForm';
 import { useSave } from '../components/saving';
+import { DATA_MODE } from '../config';
 import { useSavedRows, type SavedRow } from '../hooks/useProducts';
+import { HiddenSamples } from '../live/HiddenSamples';
+
+const LIVE = DATA_MODE === 'live';
 
 function AlertRow({ row }: { row: SavedRow }) {
   const watchlist = useWatchlist();
@@ -89,11 +93,16 @@ function AlertRow({ row }: { row: SavedRow }) {
 
 export function AlertsPage() {
   const watchlist = useWatchlist();
-  const alerts = useSavedRows(watchlist.items).filter((r) => r.item.targetPrice !== null);
+  const all = useSavedRows(watchlist.items).filter((r) => r.item.targetPrice !== null);
+  const alerts = LIVE ? all.filter((r) => r.isReal) : all;
 
   return (
     <>
-      <PageHeader title="Price alerts" description="We'll notify you when a product drops to your target price." />
+      <PageHeader title="Price alerts" description={
+          LIVE
+            ? 'Target prices for products you saved with the extension. PricePilot doesn\'t send notifications yet.'
+            : "We'll notify you when a product drops to your target price."
+        } />
       <PageBody>
         <Card className="overflow-hidden">
           <CardHeader title="Your alerts" description={`${alerts.length} alert${alerts.length === 1 ? '' : 's'}`} />
@@ -105,7 +114,15 @@ export function AlertsPage() {
             <NothingSaved
               title="No price alerts yet"
               description={
-                <>
+                LIVE ? (
+                  <>
+                    Choose Set alert next to a product on your{' '}
+                    <Link to="/watchlist" className="font-medium text-ink-strong underline underline-offset-2">
+                      watchlist
+                    </Link>
+                    . Products you track by address can't have a target price.
+                  </>
+                ) : <>
                   Open any product and set a target price, or choose Set alert on your watchlist.{' '}
                   <Link to="/products" className="font-medium text-ink-strong underline underline-offset-2">
                     Browse products
@@ -127,6 +144,8 @@ export function AlertsPage() {
             </p>
           )}
         </Card>
+
+        {!watchlist.loading && <HiddenSamples count={all.length - alerts.length} />}
 
         <Card>
           <CardHeader title="Alert history" description="Notifications we've sent you." />

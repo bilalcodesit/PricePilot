@@ -9,7 +9,11 @@ import { PriceChange } from '../components/PriceChange';
 import { SavedProductCell } from '../components/ProductCell';
 import { TargetForm } from '../components/TargetForm';
 import { useSave } from '../components/saving';
+import { DATA_MODE } from '../config';
 import { useSavedRows, type SavedRow } from '../hooks/useProducts';
+import { HiddenSamples } from '../live/HiddenSamples';
+
+const LIVE = DATA_MODE === 'live';
 
 /** Real products have no page of their own, so their target is set right here. */
 function TargetCell({ row }: { row: SavedRow }) {
@@ -54,26 +58,31 @@ function TargetCell({ row }: { row: SavedRow }) {
 export function WatchlistPage() {
   const watchlist = useWatchlist();
   const save = useSave();
-  const rows = useSavedRows(watchlist.items);
+  const all = useSavedRows(watchlist.items);
+  const rows = LIVE ? all.filter((r) => r.isReal) : all;
   // Real products need wider price and target columns. The name gives way, so Remove stays in view.
   const hasReal = rows.some((r) => r.isReal);
 
   return (
     <>
-      <PageHeader title="Watchlist" description="Products you're keeping an eye on." />
+      <PageHeader title="Watchlist" description={LIVE ? 'Products you saved with the extension, at the price you last saw.' : "Products you're keeping an eye on."} />
       <PageBody>
         <Card className="overflow-x-auto">
           {watchlist.loading ? (
             <div className="flex justify-center py-12">
               <Spinner />
             </div>
-          ) : watchlist.items.length === 0 ? (
+          ) : rows.length === 0 ? (
             <NothingSaved
               title="Your watchlist is empty"
-              description="Save products from the extension or the Products page to track their prices."
+              description={
+                LIVE
+                  ? "Open a product on Currys' website and save it with the PricePilot extension. To compare shops, add it on the Products page instead."
+                  : 'Save products from the extension or the Products page to track their prices.'
+              }
               action={
                 <Link to="/products" className={buttonClassName('secondary', 'sm', 'gap-1.5')}>
-                    <Search /> Browse products
+                    {LIVE ? 'Go to Products' : <><Search /> Browse products</>}
                   </Link>
               }
             />
@@ -108,7 +117,7 @@ export function WatchlistPage() {
                       </td>
                       {row.isReal ? (
                         <td colSpan={2} className="px-5 py-3 text-sm text-ink-muted">
-                          Nothing to compare with yet
+                          {LIVE ? 'Add it on Products to compare shops' : 'Nothing to compare with yet'}
                         </td>
                       ) : (
                         <>
@@ -140,6 +149,7 @@ export function WatchlistPage() {
             </table>
           )}
         </Card>
+        {!watchlist.loading && <HiddenSamples count={all.length - rows.length} />}
       </PageBody>
     </>
   );

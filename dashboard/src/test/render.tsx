@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { AccountState } from '@pricepilot/cloud';
 import { createFakeAccount } from '@pricepilot/cloud/testing';
-import { STORAGE_KEYS, createMemoryStore, type DetectedProduct, type KeyValueStore } from '@pricepilot/shared';
+import { STORAGE_KEYS, createMemoryStore, type DetectedProduct, type KeyValueStore, type LiveClient } from '@pricepilot/shared';
 import { AccountProvider, StoreProvider } from '@pricepilot/ui';
 import { App } from '../App';
+import { LiveClientProvider } from '../live/client';
+import { createFakeLiveClient } from './live';
 
 export const SIGNED_IN: AccountState = {
   status: 'signed_in',
@@ -51,19 +53,29 @@ function Address() {
   return <output data-testid="address">{pathname + search + hash}</output>;
 }
 
-/** The whole dashboard at `path`, with an in-memory account and storage. */
+/**
+ * The whole dashboard at `path`, with an in-memory account and storage. Demo
+ * mode, unless the test file starts with
+ * `vi.mock('../config', () => ({ DATA_MODE: 'live' }))` (path from that file).
+ */
 export function renderApp(
   path: string,
-  { state = { status: 'signed_out' }, store = createMemoryStore() }: { state?: AccountState; store?: KeyValueStore } = {},
+  {
+    state = { status: 'signed_out' },
+    store = createMemoryStore(),
+    client = createFakeLiveClient(),
+  }: { state?: AccountState; store?: KeyValueStore; client?: LiveClient } = {},
 ) {
   const account = createFakeAccount(state);
   render(
     <AccountProvider account={account}>
       <StoreProvider store={store}>
-        <MemoryRouter initialEntries={[path]}>
-          <App />
-          <Address />
-        </MemoryRouter>
+        <LiveClientProvider client={client}>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+            <Address />
+          </MemoryRouter>
+        </LiveClientProvider>
       </StoreProvider>
     </AccountProvider>,
   );

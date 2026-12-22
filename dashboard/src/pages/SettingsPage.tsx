@@ -18,6 +18,7 @@ import {
 import { PageBody, PageHeader } from '../components/Layout';
 import { useSave } from '../components/saving';
 import { DATA_MODE } from '../config';
+import { SERVER_COMMAND, SUPPORTED_SHOPS } from '../live/wording';
 import { clearLocalData } from '../services/localStore';
 
 /** A summary only: everything to do with the account happens on its own page. */
@@ -86,7 +87,7 @@ export function SettingsPage() {
               disabled
             />
             <p className="border-t border-line pt-4 text-sm text-ink-muted">
-              You'll be notified once per price drop — not repeatedly while the price stays below your target.
+              {DATA_MODE === 'live' && "PricePilot doesn't send notifications yet. Once it does: "}You'll be notified once per price drop — not repeatedly while the price stays below your target.
             </p>
           </CardBody>
         </Card>
@@ -99,8 +100,19 @@ export function SettingsPage() {
               {DATA_MODE === 'demo' ? <Badge tone="warning" dot>Demo</Badge> : <Badge tone="success" dot>Live</Badge>}
             </div>
             <p className="text-sm text-ink-muted">
-              Demo mode uses clearly labelled sample data. Live mode uses only authorised retailer data sources, and the
-              two are never mixed. The mode is set by the <code className="rounded bg-gray-100 px-1 text-xs">VITE_PRICEPILOT_MODE</code>{' '}
+              {DATA_MODE === 'live' ? (
+                <>
+                  Live mode shows real prices, read from {SUPPORTED_SHOPS} pages you add. They come from a server on this
+                  computer, which you start with <code className="rounded bg-gray-100 px-1 text-xs">{SERVER_COMMAND}</code>.
+                  It's for personal use only. Sample data is never mixed in.
+                </>
+              ) : (
+                <>
+                  Demo mode uses clearly labelled sample data. Live mode uses only authorised retailer data sources, and the
+                  two are never mixed.
+                </>
+              )}{' '}
+              The mode is set by the <code className="rounded bg-gray-100 px-1 text-xs">VITE_PRICEPILOT_MODE</code>{' '}
               setting in the project's <code className="rounded bg-gray-100 px-1 text-xs">.env</code> file.
             </p>
           </CardBody>
@@ -125,6 +137,17 @@ export function SettingsPage() {
           <Card>
             <CardHeader title="Your data" description="Your watchlist, alerts and history are stored in this browser." />
             <CardBody className="space-y-3">
+              {DATA_MODE === 'live' && (
+                <p className="text-sm text-ink">
+                  Products you track by address, and their price history, are kept by the PricePilot server in the project's{' '}
+                  <code className="rounded bg-gray-100 px-1 text-xs">data</code> folder instead. Clearing this browser leaves
+                  them alone: remove them one at a time from{' '}
+                  <Link to="/products" className="font-medium text-ink-strong underline underline-offset-2">
+                    Products
+                  </Link>
+                  .
+                </p>
+              )}
               {cleared && <Notice tone="success">All PricePilot data in this browser has been removed.</Notice>}
               {confirming ? (
                 <div className="flex flex-wrap items-center gap-3">

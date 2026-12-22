@@ -7,6 +7,7 @@ import { PageBody, PageHeader } from '../components/Layout';
 import { useSave } from '../components/saving';
 import { DATA_MODE } from '../config';
 
+/** Demo mode only: LiveProductPage is the real one. */
 export function ProductPage() {
   const { productId = '' } = useParams();
   const history = useComparisonHistory();
@@ -32,14 +33,7 @@ export function ProductPage() {
           <ProductDetail view={result.view} layout="wide" />
         ) : (
           <Card>
-            {result.status === 'live_unavailable' ? (
-              <EmptyState
-                title="Live data isn't connected yet"
-                description="This product's live prices will appear once authorised data sources are configured."
-              />
-            ) : (
-              <EmptyState title="Product not found" description="We couldn't find that product." />
-            )}
+            <EmptyState title="Product not found" description="We couldn't find that product." />
           </Card>
         )}
       </PageBody>
