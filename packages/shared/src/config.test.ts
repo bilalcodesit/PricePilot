@@ -15,11 +15,13 @@ describe('isSourceAllowed — demo and real data never mix', () => {
     expect(isSourceAllowed('demo', 'demo')).toBe(true);
     expect(isSourceAllowed('demo', 'live')).toBe(false);
     expect(isSourceAllowed('demo', 'user_observed')).toBe(false);
+    expect(isSourceAllowed('demo', 'scraped')).toBe(false);
   });
 
   it('live mode never shows demo data', () => {
     expect(isSourceAllowed('live', 'demo')).toBe(false);
     expect(isSourceAllowed('live', 'live')).toBe(true);
     expect(isSourceAllowed('live', 'user_observed')).toBe(true);
+    expect(isSourceAllowed('live', 'scraped')).toBe(true);
   });
 });

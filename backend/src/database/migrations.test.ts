@@ -342,7 +342,8 @@ describe('catalogue', () => {
     await expect(db.as(alice, 'update price_observations set price = 1')).rejects.toThrow(DENIED);
   });
 
-  it.each(['demo', 'user_observed'])('refuses %s prices, even from the server', async (source) => {
+  // Scraped prices are for one person's laptop. The shared catalogue is readable by everyone.
+  it.each(['demo', 'user_observed', 'scraped'])('refuses %s prices, even from the server', async (source) => {
     await expect(
       db.as('service_role', `insert into price_observations (listing_id, price, source) values ('l1', 1, $1)`, [source]),
     ).rejects.toThrow(/check constraint/);
