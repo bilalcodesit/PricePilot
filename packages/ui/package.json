@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@pricepilot/cloud": "^0.1.0",
     "@pricepilot/shared": "^0.1.0",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",

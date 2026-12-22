@@ -1,7 +1,7 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Notice, StoreProvider } from '@pricepilot/ui';
-import { chromeStore } from '../services/chromeStore';
+import { AccountProvider, Notice, StoreProvider } from '@pricepilot/ui';
+import { cloud } from '../services/cloud';
 import { createLogger } from '../services/logger';
 
 const log = createLogger('ui');
@@ -33,7 +33,9 @@ export function mount(app: ReactNode) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
-        <StoreProvider store={chromeStore}>{app}</StoreProvider>
+        <AccountProvider account={cloud.account}>
+          <StoreProvider store={cloud.store}>{app}</StoreProvider>
+        </AccountProvider>
       </ErrorBoundary>
     </StrictMode>,
   );

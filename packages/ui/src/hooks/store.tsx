@@ -5,10 +5,12 @@ import {
   normaliseComparisonHistory,
   normaliseWatchlist,
   recordComparison,
+  refreshDetected,
   removeFromWatchlist,
   setAlertActive,
   setTargetPrice,
   type ComparisonRecord,
+  type DetectedProduct,
   type KeyValueStore,
   type MinorUnits,
   type WatchlistItem,
@@ -72,7 +74,10 @@ export interface WatchlistApi {
   items: WatchlistItem[];
   loading: boolean;
   get: (productId: string) => WatchlistItem | undefined;
-  add: (productId: string) => Promise<void>;
+  /** Pass `detected` when saving a real product read from a page. */
+  add: (productId: string, detected?: DetectedProduct) => Promise<void>;
+  /** Update a saved real product with a newer sighting. */
+  refresh: (detected: DetectedProduct) => Promise<void>;
   remove: (productId: string) => Promise<void>;
   setTarget: (productId: string, target: MinorUnits | null) => Promise<void>;
   setActive: (productId: string, active: boolean) => Promise<void>;
@@ -85,7 +90,8 @@ export function useWatchlist(): WatchlistApi {
     items,
     loading,
     get: (id) => items.find((i) => i.productId === id),
-    add: (id) => update((l) => addToWatchlist(l, id, new Date())),
+    add: (id, detected) => update((l) => addToWatchlist(l, id, new Date(), detected)),
+    refresh: (detected) => update((l) => refreshDetected(l, detected)),
     remove: (id) => update((l) => removeFromWatchlist(l, id)),
     setTarget: (id, t) => update((l) => setTargetPrice(l, id, t, new Date())),
     setActive: (id, a) => update((l) => setAlertActive(l, id, a)),

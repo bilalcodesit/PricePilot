@@ -4,6 +4,7 @@ import { formatMoney, getProduct, listBrowsableProducts, type ProductCategory } 
 import { Button, Card, DealScorePill, EmptyState, Input, SegmentedControl, useWatchlist } from '@pricepilot/ui';
 import { PageBody, PageHeader } from '../components/Layout';
 import { ProductCell } from '../components/ProductCell';
+import { useSave } from '../components/saving';
 import { DATA_MODE } from '../config';
 
 type Filter = 'all' | ProductCategory;
@@ -16,6 +17,7 @@ const FILTERS = [
 
 export function ProductsPage() {
   const watchlist = useWatchlist();
+  const save = useSave();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
 
@@ -38,7 +40,7 @@ export function ProductsPage() {
           <Card>
             <EmptyState
               title="Live product data isn't connected yet"
-              description="Products appear here once authorised retailer data sources are configured (Milestone 5)."
+              description="Products appear here once authorised retailer data sources are connected."
             />
           </Card>
         ) : (
@@ -91,7 +93,7 @@ export function ProductsPage() {
                               size="sm"
                               variant={saved ? 'ghost' : 'secondary'}
                               leadingIcon={saved ? <BookmarkCheck /> : <BookmarkPlus />}
-                              onClick={() => void (saved ? watchlist.remove(product.id) : watchlist.add(product.id))}
+                              onClick={() => void save(() => (saved ? watchlist.remove(product.id) : watchlist.add(product.id)))}
                             >
                               {saved ? 'Saved' : 'Save'}
                             </Button>

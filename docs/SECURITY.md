@@ -9,7 +9,8 @@
    server environments.
 2. **Database access is controlled by Row Level Security**, not by hiding
    keys. Every user-owned table restricts all operations to
-   `user_id = auth.uid()`. Catalogue tables are read-only to clients.
+   `user_id = auth.uid()`. `profiles` (the plan someone is on) is read-only even
+   to its owner, and only the server can record that an alert was sent. Catalogue tables are read-only to clients.
 3. **Collect the minimum.** Accounts store an email and subscription status.
    No browsing history is sent to the backend — only the product the user
    chooses to compare/save. Logs never contain page contents or personal data.

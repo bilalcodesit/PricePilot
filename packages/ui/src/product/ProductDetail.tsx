@@ -27,17 +27,24 @@ export function ProductDetail({ view, layout = 'narrow' }: ProductDetailProps) {
 
   useEffect(() => setError(null), [view.product.id]);
 
-  const run = (fn: () => Promise<void>) => () => {
+  /** Resolves to whether it worked; a failure is shown at the top. */
+  async function run(change: () => Promise<void>): Promise<boolean> {
     setError(null);
-    fn().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.'));
-  };
+    try {
+      await change();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
+      return false;
+    }
+  }
 
   const saveButton = item ? (
-    <Button variant="secondary" size="sm" leadingIcon={<BookmarkCheck />} onClick={run(() => watchlist.remove(view.product.id))}>
+    <Button variant="secondary" size="sm" leadingIcon={<BookmarkCheck />} onClick={() => void run(() => watchlist.remove(view.product.id))}>
       Saved · Remove
     </Button>
   ) : (
-    <Button size="sm" leadingIcon={<BookmarkPlus />} onClick={run(() => watchlist.add(view.product.id))}>
+    <Button size="sm" leadingIcon={<BookmarkPlus />} onClick={() => void run(() => watchlist.add(view.product.id))}>
       Save to watchlist
     </Button>
   );
@@ -53,8 +60,8 @@ export function ProductDetail({ view, layout = 'narrow' }: ProductDetailProps) {
       productId={view.product.id}
       item={item}
       currentPrice={currentBest}
-      onSave={(t) => run(() => watchlist.setTarget(view.product.id, t))()}
-      onClear={() => run(() => watchlist.setTarget(view.product.id, null))()}
+      onSave={(t) => run(() => watchlist.setTarget(view.product.id, t))}
+      onClear={() => void run(() => watchlist.setTarget(view.product.id, null))}
     />
   );
 

@@ -1,6 +1,6 @@
 /**
  * Loads the built extension into a throwaway Chrome profile and checks product
- * detection end to end. The shop page is a local stand-in served at a Currys
+ * detection and saving end to end. The shop page is a local stand-in served at a Currys
  * address inside this browser only; nothing is requested from Currys.
  *
  *   npm run build:extension && npm run test:extension
@@ -8,7 +8,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const chrome = [
@@ -123,10 +123,35 @@ const PAGES = {
   '/products/unreadable-10222222.html': '<h1>Something</h1><p>£10.00</p>',
 };
 
+/** A built script plus everything it imports, as one string. */
+function bundle(file, seen = new Set()) {
+  if (seen.has(file)) return '';
+  seen.add(file);
+  const code = readFileSync(file, 'utf8');
+  const imports = [...code.matchAll(/(?:from|import)\s*\(?\s*["'`](\.[^"'`]+)["'`]/g)].map((m) => resolve(dirname(file), m[1]));
+  return code + imports.map((i) => bundle(i, seen)).join('');
+}
+
+await check('sign-in code stays out of the background worker and shop pages', () => {
+  for (const [file, maxKb] of [['background.js', 60], ['content.js', 60]]) {
+    const code = bundle(join(root, 'extension/dist', file));
+    if (/supabase|auth\/v1/i.test(code)) throw new Error(`${file} contains sign-in code`);
+    if (code.length > maxKb * 1024) throw new Error(`${file} is ${Math.round(code.length / 1024)} KB with its imports`);
+  }
+});
+
 const deadline = setTimeout(() => { console.log('  FAIL  took longer than 60 seconds'); proc.kill(); process.exit(1); }, 60_000);
 try {
   const { id } = await send('Extensions.loadUnpacked', { path: join(root, 'extension/dist') });
   const shop = await openTab(null);
+  // Our content script's own context inside the shop page.
+  let contentContext = null;
+  handlers.push((m) => {
+    if (m.sessionId !== shop.sessionId) return;
+    if (m.method === 'Runtime.executionContextsCleared') contentContext = null;
+    const c = m.method === 'Runtime.executionContextCreated' && m.params.context;
+    if (c && c.auxData?.type === 'isolated' && c.origin === `chrome-extension://${id}`) contentContext = c.uniqueId;
+  });
   handlers.push((m) => {
     if (m.method !== 'Fetch.requestPaused' || m.sessionId !== shop.sessionId) return;
     const body = PAGES[new URL(m.params.request.url).pathname];
@@ -165,12 +190,36 @@ try {
   await check('side panel shows the same product', async () => {
     await shows(panel, 'SONY WH-1000XM5', '£279.00');
   });
+  const click = (tab, label) => until(`button "${label}"`, () => tab.eval(`(() => {
+    const b = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith(${JSON.stringify(label)}));
+    b?.click(); return !!b; })()`));
+  await check('the product can be saved, and appears in the Watchlist tab', async () => {
+    await click(popup, 'Save to watchlist');
+    await shows(popup, 'Saved · Remove');
+    await click(panel, 'Watchlist (1)');
+    await shows(panel, 'SONY WH-1000XM5', '£279.00', 'Seen on page', 'just now');
+  });
+  await check('shop pages cannot read extension storage', async () => {
+    await until('content script', () => contentContext);
+    const { result } = await shop.send('Runtime.evaluate', {
+      uniqueContextId: contentContext, awaitPromise: true, returnByValue: true,
+      expression: `chrome.storage.local.get(null).then((s) => 'READ ' + Object.keys(s), (e) => 'blocked: ' + e.message)`,
+    });
+    if (!String(result.value).startsWith('blocked')) throw new Error(`content script result: ${result.value}`);
+    const mine = await panel.eval(`chrome.storage.local.get('watchlist').then((s) => s.watchlist.length)`);
+    if (mine !== 1) throw new Error('our own pages cannot read it either');
+  });
   await check('toolbar badge is set', () => until('badge', async () => (await badge()) === '£'));
   await check('a price change on the page is picked up', async () => {
     await shop.eval(`(() => { const s = document.querySelectorAll('script[type="application/ld+json"]')[1];
       s.textContent = s.textContent.replace('279.00', '249.00');
       document.querySelector('.price').textContent = '£249.00'; })()`);
     await shows(popup, '£249.00');
+  });
+  await check('the saved price follows, and saving survives a reload', async () => {
+    await shows(panel, '£249.00', 'Seen on page');
+    await panel.eval('location.reload()');
+    await shows(panel, 'Watchlist (1)', 'SONY WH-1000XM5', '£249.00');
   });
   await check('changing address without reloading never shows the old product', async () => {
     await shop.eval(`history.pushState({}, '', '/products/bosch-kettle-10111111.html'); document.querySelector('h1').textContent = 'BOSCH Kettle'`);
@@ -219,7 +268,7 @@ try {
   await Promise.race([send('Browser.close').catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
   await Promise.race([closed, new Promise((r) => setTimeout(r, 3000))]);
   proc.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temp folder; the OS will clear it */ }
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.log(`  (left a temporary folder behind: ${profile}: ${e.code})`); }
 }
 console.log(failures ? `\n${failures} failed` : '\nAll extension checks passed');
 process.exit(failures ? 1 : 0);

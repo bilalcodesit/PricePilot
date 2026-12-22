@@ -1,3 +1,4 @@
+import { normaliseDetection, type DetectedProduct } from './detection';
 import { parseGbpPrice } from './money';
 import type { MinorUnits } from './types';
 
@@ -17,6 +18,23 @@ export interface WatchlistItem {
   lastNotifiedAt: string | null;
   /** The price that triggered the last notification. */
   lastNotifiedPrice: MinorUnits | null;
+  /**
+   * For a real product saved from a retailer page: what the page showed when it
+   * was last seen. Null for catalogue (sample) products.
+   */
+  detected: DetectedProduct | null;
+}
+
+/** Watchlist id for a real product, e.g. "currys-10239123". Null if it has no product code. */
+export function detectedProductId(d: DetectedProduct): string | null {
+  const code = d.identifiers.retailerSku?.toLowerCase();
+  const id = `${d.retailer.replace(/_/g, '-')}-${code ?? ''}`;
+  return code && isValidProductId(id) ? id : null;
+}
+
+function storedDetection(raw: unknown, productId: string): DetectedProduct | null {
+  const d = raw ? normaliseDetection({ status: 'product', product: raw }) : null;
+  return d?.status === 'product' && detectedProductId(d.product) === productId ? d.product : null;
 }
 
 export interface ComparisonRecord {
@@ -52,6 +70,7 @@ export function normaliseWatchlist(raw: unknown): WatchlistItem[] {
       alertActive: o.alertActive === true && isPence(o.targetPrice),
       lastNotifiedAt: isIso(o.lastNotifiedAt) ? o.lastNotifiedAt : null,
       lastNotifiedPrice: isPence(o.lastNotifiedPrice) ? o.lastNotifiedPrice : null,
+      detected: storedDetection(o.detected, o.productId),
     });
     if (out.length >= MAX_WATCHLIST_ITEMS) break;
   }
@@ -74,8 +93,14 @@ export function findItem(list: readonly WatchlistItem[], productId: string): Wat
 }
 
 /** Add a product (no-op if already saved). Newest first. */
-export function addToWatchlist(list: readonly WatchlistItem[], productId: string, now: Date): WatchlistItem[] {
+export function addToWatchlist(
+  list: readonly WatchlistItem[],
+  productId: string,
+  now: Date,
+  detected: DetectedProduct | null = null,
+): WatchlistItem[] {
   if (!isValidProductId(productId)) throw new Error('Invalid product id');
+  if (detected && detectedProductId(detected) !== productId) throw new Error('Product details do not match');
   if (findItem(list, productId)) return [...list];
   if (list.length >= MAX_WATCHLIST_ITEMS) throw new Error(`You can save up to ${MAX_WATCHLIST_ITEMS} products.`);
   return [
@@ -86,9 +111,20 @@ export function addToWatchlist(list: readonly WatchlistItem[], productId: string
       alertActive: false,
       lastNotifiedAt: null,
       lastNotifiedPrice: null,
+      detected,
     },
     ...list,
   ];
+}
+
+/** Replace a saved product's details with a newer sighting. No-op if it isn't saved or isn't newer. */
+export function refreshDetected(list: readonly WatchlistItem[], detected: DetectedProduct): WatchlistItem[] {
+  const id = detectedProductId(detected);
+  return list.map((i) =>
+    i.productId === id && i.detected && Date.parse(detected.observedAt) > Date.parse(i.detected.observedAt)
+      ? { ...i, detected }
+      : i,
+  );
 }
 
 export function removeFromWatchlist(list: readonly WatchlistItem[], productId: string): WatchlistItem[] {

@@ -20,6 +20,8 @@
     "test": "node scripts/run.mjs vitest run",
     "test:watch": "node scripts/run.mjs vitest",
     "test:extension": "node scripts/extension-smoke.mjs",
+    "check:supabase": "node scripts/check-supabase.mjs",
+    "test:accounts": "node scripts/account-e2e.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "check": "npm run typecheck && npm run test && npm run build"
   },
@@ -27,6 +29,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",

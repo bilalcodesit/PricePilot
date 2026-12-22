@@ -4,15 +4,17 @@ import { ArrowLeft } from 'lucide-react';
 import { getProduct } from '@pricepilot/shared';
 import { Card, EmptyState, ProductDetail, useComparisonHistory } from '@pricepilot/ui';
 import { PageBody, PageHeader } from '../components/Layout';
+import { useSave } from '../components/saving';
 import { DATA_MODE } from '../config';
 
 export function ProductPage() {
   const { productId = '' } = useParams();
   const history = useComparisonHistory();
+  const save = useSave();
   const result = useMemo(() => getProduct(productId, DATA_MODE), [productId]);
 
   useEffect(() => {
-    if (result.status === 'ok') void history.record(productId);
+    if (result.status === 'ok') void save(() => history.record(productId), "We couldn't add this to your history.");
   }, [productId, result.status]);
 
   return (

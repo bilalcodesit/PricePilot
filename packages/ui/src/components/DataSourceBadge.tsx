@@ -16,7 +16,7 @@ const config: Record<PriceSource, { label: string; className: string; title: str
   user_observed: {
     label: 'Seen on page',
     className: 'border-solid',
-    title: 'Read from the retailer page you are viewing.',
+    title: "Read from the retailer's page when you had it open.",
   },
 };
 

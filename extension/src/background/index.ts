@@ -13,10 +13,14 @@
 import { ensureSettings } from '../services/settings';
 import { createLogger } from '../services/logger';
 import { readDetectionMessage, type ReportMessage } from '../services/messages';
+import { restrictStorageAccess } from '../services/storageAccess';
 import { setTabDetection } from '../services/tabDetections';
 import type { PageDetection } from '@pricepilot/shared';
 
 const log = createLogger('background');
+
+// Every time the worker starts, before any page can matter.
+void restrictStorageAccess();
 
 chrome.runtime.onInstalled.addListener((details) => {
   ensureSettings()

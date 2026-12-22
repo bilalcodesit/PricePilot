@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { BookmarkCheck, BookmarkPlus } from 'lucide-react';
 import {
   DETECTABLE_RETAILERS,
   RETAILERS,
+  detectedProductId,
   findExactProduct,
   type DataMode,
   type DetectedProduct,
@@ -9,7 +11,8 @@ import {
   type Product,
   type UnreadableReason,
 } from '@pricepilot/shared';
-import { Button, Card, PriceTicket, RetailerLink } from '@pricepilot/ui';
+import { Button, Card, Notice, PriceAlertForm, PriceTicket, RetailerLink, useWatchlist } from '@pricepilot/ui';
+import { messageOf } from '../services/errors';
 import { listBrowsableProducts } from '../services/productService';
 
 const WHY: Record<UnreadableReason, string> = {
@@ -24,49 +27,108 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: 
 function DetectedCard({
   product,
   mode,
+  withTarget,
   onOpenSample,
 }: {
   product: DetectedProduct;
   mode: DataMode;
+  withTarget: boolean;
   onOpenSample: (product: Product) => void;
 }) {
+  const watchlist = useWatchlist();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const sample = findExactProduct(product, listBrowsableProducts(mode));
   const code = product.identifiers.retailerSku;
   const name = RETAILERS[product.retailer].name;
+  const id = detectedProductId(product);
+  const item = id ? watchlist.get(id) : undefined;
+
+  /** Resolves to whether it worked; a failure is shown under the price. */
+  async function run(change: () => Promise<void>): Promise<boolean> {
+    setError(null);
+    setBusy(true);
+    try {
+      await change();
+      return true;
+    } catch (e) {
+      setError(messageOf(e, "We couldn't update your watchlist. Please try again."));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Card className="p-4">
-      <h2 className="line-clamp-3 text-[15px] font-bold leading-snug text-ink-strong">{product.title}</h2>
-      {code && <p className="mt-1 text-xs text-ink-muted">{name} product code {code}</p>}
-      <div className="mt-3">
-        <PriceTicket
-          retailer={name}
-          price={product.price}
-          source={product.source}
-          availability={product.availability}
-          note={`Read at ${time(product.observedAt)}`}
-        />
-      </div>
-      {product.confidence === 'medium' && (
-        <p className="mt-3 text-sm text-warning-700">
-          We couldn't double-check this against the price shown on the page, so compare the two before relying on it.
-        </p>
-      )}
-      <div className="mt-4 border-t border-line pt-3">
-        {sample ? (
-          <>
-            <p className="text-sm">
-              Live prices from other shops aren't connected yet. This product is in our sample set, so you can see how the
-              comparison will look with made-up prices.
-            </p>
-            <Button variant="secondary" size="sm" fullWidth className="mt-3" onClick={() => onOpenSample(sample)}>
-              See the sample comparison
-            </Button>
-          </>
-        ) : (
-          <p className="text-sm">Live prices from other shops aren't connected yet, so there's nothing to compare this with.</p>
+    <>
+      <Card className="p-4">
+        <h2 className="line-clamp-3 text-[15px] font-bold leading-snug text-ink-strong">{product.title}</h2>
+        {code && <p className="mt-1 text-xs text-ink-muted">{name} product code {code}</p>}
+        <div className="mt-3">
+          <PriceTicket
+            retailer={name}
+            price={product.price}
+            source={product.source}
+            availability={product.availability}
+            note={`Read at ${time(product.observedAt)}`}
+          />
+        </div>
+        {product.confidence === 'medium' && (
+          <p className="mt-3 text-sm text-warning-700">
+            We couldn't double-check this against the price shown on the page, so compare the two before relying on it.
+          </p>
         )}
-      </div>
-    </Card>
+        {id ? (
+          <Button
+            fullWidth
+            // Keeps its space until we know whether it's saved, so it never flips under the pointer.
+            className={watchlist.loading ? 'invisible mt-3' : 'mt-3'}
+            variant={item ? 'secondary' : 'primary'}
+            leadingIcon={item ? <BookmarkCheck /> : <BookmarkPlus />}
+            disabled={busy}
+            onClick={() => void run(() => (item ? watchlist.remove(id) : watchlist.add(id, product)))}
+          >
+            {item ? 'Saved · Remove' : 'Save to watchlist'}
+          </Button>
+        ) : (
+          <p className="mt-3 text-xs text-ink-muted">This page doesn't give a product code, so it can't be saved.</p>
+        )}
+        {error && <Notice tone="danger" className="mt-3">{error}</Notice>}
+        <p className="mt-3 text-xs text-ink-muted">
+          {sample ? (
+            <>
+              Live prices from other shops aren't connected yet.{' '}
+              <button
+                type="button"
+                onClick={() => onOpenSample(sample)}
+                className="font-semibold text-ink-strong underline underline-offset-2"
+              >
+                See the sample comparison
+              </button>{' '}
+              for this product, with made-up prices.
+            </>
+          ) : (
+            "Live prices from other shops aren't connected yet, so there's nothing to compare this with."
+          )}
+        </p>
+      </Card>
+      {withTarget && id && item && (
+        <div>
+          <PriceAlertForm
+            productId={id}
+            item={item}
+            currentPrice={product.price.amount}
+            priceLabel="Price on this page"
+            onSave={(target) => run(() => watchlist.setTarget(id, target))}
+            onClear={() => void run(() => watchlist.setTarget(id, null))}
+          />
+          <p className="mt-2 px-1 text-xs text-ink-muted">
+            We can't send notifications yet. Your watchlist shows when the price you last saw meets your target.
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -83,14 +145,19 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
 export function PagePanel({
   detection,
   mode,
+  withTarget = false,
   onOpenSample,
 }: {
   detection: PageDetection | null;
   mode: DataMode;
+  /** Offer a target price for saved products. Needs the side panel's room. */
+  withTarget?: boolean;
   onOpenSample: (product: Product) => void;
 }) {
   if (detection?.status === 'product') {
-    return <DetectedCard product={detection.product} mode={mode} onOpenSample={onOpenSample} />;
+    const { product } = detection;
+    // Keyed by address so an error about one product never shows on another.
+    return <DetectedCard key={product.url} product={product} mode={mode} withTarget={withTarget} onOpenSample={onOpenSample} />;
   }
   if (detection?.status === 'unreadable') {
     return <Message title="We can't read this price">{WHY[detection.reason]}</Message>;

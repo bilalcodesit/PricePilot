@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
-export type PanelTab = 'page' | 'samples' | 'watchlist';
+/** 'account' has no tab of its own: it opens from the link in the header. */
+export type PanelTab = 'page' | 'samples' | 'watchlist' | 'account';
+const TABS: readonly unknown[] = ['page', 'samples', 'watchlist', 'account'];
 const KEY = 'panelTab';
-const isTab = (v: unknown): v is PanelTab => v === 'page' || v === 'samples' || v === 'watchlist';
+const isTab = (v: unknown): v is PanelTab => TABS.includes(v);
 
 /** Lets the popup choose which section the side panel opens on. */
 export const requestPanelTab = (tab: PanelTab) => chrome.storage.session.set({ [KEY]: tab });

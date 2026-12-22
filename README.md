@@ -6,7 +6,7 @@ PricePilot is a UK-focused Chrome extension that detects tech products as you
 shop, compares prices across retailers, tracks price history, sends price-drop
 alerts and gives every deal an explainable score.
 
-> **Current stage:** Milestone 3 built (reads prices on Currys product pages; comparisons use sample data). See
+> **Current stage:** Milestone 4 built (accounts, and one watchlist across the extension and dashboard; comparisons still use sample data). See
 > [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for progress.
 
 ## Requirements
@@ -49,6 +49,9 @@ npm run dev:dashboard   # http://localhost:5173
 | `npm run build` | Production build of extension and dashboard |
 | `npm run dev:extension` | Rebuild extension on change |
 | `npm run dev:dashboard` | Dashboard dev server |
+| `npm run test:extension` | Check the built extension in real Chrome |
+| `npm run test:accounts` | Check accounts across both apps, on a practice database |
+| `npm run check:supabase` | Check the real Supabase project is set up safely |
 | `npm run icons` | Regenerate extension icons |
 
 ## Project structure
@@ -56,6 +59,7 @@ npm run dev:dashboard   # http://localhost:5173
 ```
 packages/shared   Core types & logic shared everywhere (prices, retailers, modes, provider contract)
 packages/ui       Design system: tokens + React components
+packages/cloud    Accounts, and keeping saved products the same on every device
 extension/        Chrome MV3 extension (popup, side panel, background, content scripts)
 dashboard/        Web dashboard (Vercel)
 backend/          Server-only provider adapters & jobs
@@ -88,5 +92,6 @@ Full detail: [docs/SECURITY.md](docs/SECURITY.md).
 - [Architecture](docs/ARCHITECTURE.md)
 - [Data sources & retailer access limitations](docs/DATA_SOURCES.md)
 - [Security & privacy](docs/SECURITY.md)
+- [Setting up Supabase](docs/SUPABASE_SETUP.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Deal Score — how it works](docs/DEAL_SCORE.md)

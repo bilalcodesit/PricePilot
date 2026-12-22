@@ -34,3 +34,7 @@ export {
   useComparisonHistory,
   type WatchlistApi,
 } from './hooks/store';
+
+// Account
+export { AccountProvider, useAccount } from './account/account';
+export { SignInForm } from './account/SignInForm';

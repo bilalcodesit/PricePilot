@@ -1,9 +1,8 @@
 import type { KeyValueStore } from '@pricepilot/shared';
 
 /**
- * KeyValueStore backed by the browser's localStorage (Milestone 2).
- * Replaced by Supabase-backed storage once accounts exist (Milestone 4), so
- * the watchlist syncs between the dashboard and the extension.
+ * KeyValueStore backed by the browser's localStorage. Holds everything when
+ * nobody is signed in; `cloud.ts` puts the account on top of it.
  */
 const PREFIX = 'pricepilot:';
 const listeners = new Map<string, Set<(v: unknown) => void>>();
@@ -49,7 +48,10 @@ export const localStore: KeyValueStore = {
   },
 };
 
-/** Remove all PricePilot data from this browser. */
+/**
+ * Remove all PricePilot data from this browser. Only for when nobody is signed
+ * in: it would also take the account's cached data without signing out.
+ */
 export function clearLocalData() {
   const keys: string[] = [];
   for (let i = 0; i < window.localStorage.length; i++) {

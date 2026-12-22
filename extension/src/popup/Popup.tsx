@@ -4,13 +4,14 @@ import { Button, Card, DealScorePill, Notice, ProductSummary, useComparisonHisto
 import { AppHeader } from '../components/AppHeader';
 import { DemoProductPicker } from '../components/DemoProductPicker';
 import { PagePanel } from '../components/PagePanel';
+import { RefreshFailed } from '../components/RefreshFailed';
 import { useActiveProduct } from '../hooks/useActiveProduct';
 import { requestPanelTab, type PanelTab } from '../hooks/usePanelTab';
+import { useRefreshSaved } from '../hooks/useRefreshSaved';
 import { useSettings } from '../hooks/useSettings';
 import { useTabDetection } from '../hooks/useTabDetection';
+import { messageOf } from '../services/errors';
 import { getProduct, listBrowsableProducts } from '../services/productService';
-
-const messageOf = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Toolbar popup: the price on this page, or a sample product to explore. */
 export function Popup() {
@@ -18,6 +19,7 @@ export function Popup() {
   const { detection, loading: detecting } = useTabDetection();
   const { active, loading, setActive } = useActiveProduct();
   const watchlist = useWatchlist();
+  const refreshFailed = useRefreshSaved(detection);
   const history = useComparisonHistory();
   const [error, setError] = useState<string | null>(null);
   const [windowId, setWindowId] = useState<number | null>(null);
@@ -39,7 +41,8 @@ export function Popup() {
   }, [samples, active, dataMode]);
 
   useEffect(() => {
-    if (view) void history.record(view.product.id);
+    // Not worth interrupting anyone for if it fails.
+    if (view) history.record(view.product.id).catch(() => {});
     // record once per product shown
   }, [view?.product.id]);
 
@@ -121,6 +124,7 @@ export function Popup() {
             </Button>
           </>
         )}
+        {refreshFailed && <RefreshFailed />}
         {error && <Notice tone="danger">{error}</Notice>}
       </main>
     </div>

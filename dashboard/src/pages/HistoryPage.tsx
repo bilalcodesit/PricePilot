@@ -1,12 +1,15 @@
 import { Trash2 } from 'lucide-react';
 import { formatMoney, formatRelativeTime } from '@pricepilot/shared';
-import { Button, Card, DealScorePill, EmptyState, useComparisonHistory } from '@pricepilot/ui';
+import { Button, Card, DealScorePill, Spinner, useComparisonHistory } from '@pricepilot/ui';
 import { PageBody, PageHeader } from '../components/Layout';
+import { NothingSaved } from '../components/NothingSaved';
 import { ProductCell, UnavailableProductCell } from '../components/ProductCell';
+import { useSave } from '../components/saving';
 import { useProductRows } from '../hooks/useProducts';
 
 export function HistoryPage() {
   const history = useComparisonHistory();
+  const save = useSave();
   const rows = useProductRows(history.records.map((r) => r.productId));
 
   return (
@@ -16,7 +19,7 @@ export function HistoryPage() {
         description="Products you've recently compared."
         action={
           history.records.length > 0 && (
-            <Button variant="secondary" size="sm" leadingIcon={<Trash2 />} onClick={() => void history.clear()}>
+            <Button variant="secondary" size="sm" leadingIcon={<Trash2 />} onClick={() => void save(history.clear)}>
               Clear history
             </Button>
           )
@@ -24,8 +27,12 @@ export function HistoryPage() {
       />
       <PageBody>
         <Card className="overflow-hidden">
-          {history.records.length === 0 ? (
-            <EmptyState title="No comparisons yet" description="Products you view will appear here." />
+          {history.loading ? (
+            <div className="flex justify-center py-12">
+              <Spinner />
+            </div>
+          ) : history.records.length === 0 ? (
+            <NothingSaved title="No comparisons yet" description="Products you view will appear here." />
           ) : (
             <ul className="divide-y divide-line">
               {history.records.map((rec, i) => {

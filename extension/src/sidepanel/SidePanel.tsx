@@ -1,12 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Card, CardHeader, Notice, ProductDetail, SegmentedControl, Spinner, useComparisonHistory, useWatchlist } from '@pricepilot/ui';
+import { Card, CardHeader, Notice, ProductDetail, SegmentedControl, Spinner, useAccount, useComparisonHistory, useWatchlist } from '@pricepilot/ui';
+import { AccountLink, AccountPanel } from '../components/AccountPanel';
 import { AppHeader } from '../components/AppHeader';
 import { DemoProductPicker } from '../components/DemoProductPicker';
 import { PagePanel } from '../components/PagePanel';
+import { RefreshFailed } from '../components/RefreshFailed';
 import { WatchlistPanel } from '../components/WatchlistPanel';
 import { useActiveProduct } from '../hooks/useActiveProduct';
 import { usePanelTab, type PanelTab } from '../hooks/usePanelTab';
+import { useRefreshSaved } from '../hooks/useRefreshSaved';
 import { useSettings } from '../hooks/useSettings';
 import { useTabDetection } from '../hooks/useTabDetection';
 import { getProduct, listBrowsableProducts } from '../services/productService';
@@ -24,14 +27,19 @@ export function SidePanel() {
   const { active, loading, setActive } = useActiveProduct();
   const watchlist = useWatchlist();
   const history = useComparisonHistory();
+  const refreshFailed = useRefreshSaved(detection);
+  const { state: account } = useAccount();
   const [requested, setTab] = usePanelTab();
-  const tab: PanelTab = requested === 'samples' && dataMode === 'live' ? 'page' : requested;
+  const hidden =
+    (requested === 'samples' && dataMode === 'live') || (requested === 'account' && account.status === 'unavailable');
+  const tab: PanelTab = hidden ? 'page' : requested;
 
   const result = useMemo(() => (active ? getProduct(active.productId, dataMode, { context: 'page' }) : null), [active, dataMode]);
   const view = result?.status === 'ok' ? result.view : null;
 
   useEffect(() => {
-    if (tab === 'samples' && view) void history.record(view.product.id);
+    // Not worth interrupting anyone for if it fails.
+    if (tab === 'samples' && view) history.record(view.product.id).catch(() => {});
   }, [tab, view?.product.id]);
 
   const tabs: { value: PanelTab; label: string }[] = [
@@ -47,16 +55,19 @@ export function SidePanel() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <AppHeader mode={dataMode} />
+      <AppHeader mode={dataMode} action={<AccountLink onOpen={() => setTab('account')} />} />
       <div className="bg-surface px-4 pt-1">
         <SegmentedControl ariaLabel="Section" size="md" options={tabs} value={tab} onChange={setTab} />
       </div>
 
       <main className="flex-1 space-y-3 p-3">
-        {tab === 'watchlist' ? (
+        {refreshFailed && tab !== 'samples' && tab !== 'account' && <RefreshFailed />}
+        {tab === 'account' ? (
+          <AccountPanel />
+        ) : tab === 'watchlist' ? (
           <WatchlistPanel mode={dataMode} onOpen={openSample} />
         ) : tab === 'page' ? (
-          detecting ? <Loading /> : <PagePanel detection={detection} mode={dataMode} onOpenSample={(p) => openSample(p.id)} />
+          detecting ? <Loading /> : <PagePanel detection={detection} mode={dataMode} withTarget onOpenSample={(p) => openSample(p.id)} />
         ) : loading ? (
           <Loading />
         ) : view ? (

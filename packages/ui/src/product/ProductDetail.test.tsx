@@ -52,6 +52,16 @@ describe('ProductDetail', () => {
     await waitFor(async () => expect(await stored(store)).toEqual([]));
   });
 
+  it('says why when a price alert could not be saved, and never says "Saved"', async () => {
+    const store: KeyValueStore = { ...createMemoryStore(), set: () => Promise.reject(new Error('No connection.')) };
+    const { user } = setup('sony-wh-1000xm5-black', store);
+    await user.type(screen.getByLabelText(/target price in pounds/i), '249.99');
+    await user.click(screen.getByRole('button', { name: /set alert/i }));
+    expect(await screen.findByText('No connection.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^saved$/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /set alert/i })).toBeTruthy();
+  });
+
   it('sets a price alert, which also saves the product', async () => {
     const { store, user } = setup();
     await user.type(screen.getByLabelText(/target price in pounds/i), '249.99');

@@ -17,13 +17,24 @@ export interface PriceAlertFormProps {
   item: WatchlistItem | undefined;
   /** Best current price (pence) used to check the target and suggest one. */
   currentPrice: MinorUnits | null;
-  onSave: (target: MinorUnits) => void | Promise<void>;
-  onClear: () => void | Promise<void>;
+  /** What `currentPrice` is, for the hint under the box. */
+  priceLabel?: string;
+  /** Resolve to false if saving failed, so the form doesn't say "Saved". The caller shows why. */
+  onSave: (target: MinorUnits) => Promise<boolean>;
+  onClear: () => void;
   className?: string;
 }
 
 /** Create, edit or remove a target-price alert for one product. */
-export function PriceAlertForm({ productId, item, currentPrice, onSave, onClear, className }: PriceAlertFormProps) {
+export function PriceAlertForm({
+  productId,
+  item,
+  currentPrice,
+  priceLabel = 'Best price now',
+  onSave,
+  onClear,
+  className,
+}: PriceAlertFormProps) {
   const existing = item?.targetPrice ?? null;
   const [value, setValue] = useState(existing ? (existing / 100).toFixed(2) : '');
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +56,7 @@ export function PriceAlertForm({ productId, item, currentPrice, onSave, onClear,
       return;
     }
     setError(null);
-    await onSave(result.value);
+    if (!(await onSave(result.value))) return;
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   }
@@ -81,7 +92,7 @@ export function PriceAlertForm({ productId, item, currentPrice, onSave, onClear,
             error={error}
             hint={
               currentPrice
-                ? `Best price now: ${formatMoney(currentPrice)}`
+                ? `${priceLabel}: ${formatMoney(currentPrice)}`
                 : undefined
             }
             className="flex-1"
@@ -94,7 +105,7 @@ export function PriceAlertForm({ productId, item, currentPrice, onSave, onClear,
         {existing !== null && (
           <button
             type="button"
-            onClick={() => void onClear()}
+            onClick={onClear}
             className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-danger-700"
           >
             <BellOff className="size-3.5" /> Remove alert

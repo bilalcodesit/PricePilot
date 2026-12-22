@@ -1,6 +1,6 @@
 # PricePilot — Technical Architecture
 
-> Status: Milestone 3 (product detection on Currys). Sections marked *(planned)* describe the
+> Status: Milestone 4 (accounts and syncing). Sections marked *(planned)* describe the
 > target design that later milestones implement.
 
 ## 1. System overview
@@ -42,6 +42,7 @@
 |---|---|---|---|
 | `@pricepilot/shared` | `packages/shared` | Domain types, money/price parsing, retailer registry, data-mode rules, provider interface. Pure TypeScript, no browser/server APIs. | No |
 | `@pricepilot/ui` | `packages/ui` | Design tokens (`theme.css`) and React components. | No |
+| `@pricepilot/cloud` | `packages/cloud` | Accounts and syncing between devices, over Supabase. Used by both apps. | **No** — public key only |
 | `@pricepilot/extension` | `extension` | Chrome MV3 extension. | **No** — shipped to users |
 | `@pricepilot/dashboard` | `dashboard` | Web dashboard. | **No** — shipped to browsers |
 | `@pricepilot/backend` | `backend` | Provider adapters, matching/scoring services, scheduled jobs. | Yes (via env vars, server-side only) |
@@ -103,25 +104,42 @@ compile them directly.
    bounded by provider rate limits and feed refresh frequency).
 2. For each tracked listing, the job asks its provider for the current price,
    updates `retailer_listings`, and inserts a `price_observations` row.
-3. `check-alerts` compares latest prices with active `price_alerts`; when a
+3. `check-alerts` compares latest prices with active alerts on `watchlist_items`; when a
    target is met and the alert hasn't fired for this price drop
-   (deduplication via `last_notified_at` + last notified price), it records an
-   `alert_events` row and dispatches notifications per user preferences.
+   (deduplication via `last_notified_at` + last notified price), it records it
+   (table to be designed in M6) and dispatches notifications per user preferences.
 4. The extension polls for new alert events via `chrome.alarms` and shows a
    Chrome notification (production could add email / web push).
 
-## 6. Database *(planned, M4)*
+## 6. Database
 
 Tables: `profiles` (1:1 with `auth.users`; subscription status), `products`,
 `product_identifiers`, `retailer_listings`, `price_observations`,
-`watchlist_items`, `price_alerts`, `alert_events`, `comparison_history`,
-`notification_preferences`.
+`watchlist_items`, `comparison_history`, `notification_preferences`.
+Source: `supabase/migrations`. Setup: `docs/SUPABASE_SETUP.md`.
 
 - Catalogue tables (`products`, `retailer_listings`, `price_observations`):
   readable by everyone, writable only by the service role (backend jobs).
-- User tables: RLS policy `user_id = auth.uid()` for every operation.
+- User tables: RLS policy `user_id = auth.uid()` for every operation. `profiles`
+  is read-only to its owner, so nobody can change their own plan.
+- A price alert is a target on its `watchlist_items` row, not a separate table.
+- A real product saved from a shop page is stored privately on that shopper's
+  row (`detected`). It never enters the shared catalogue or price history.
 - Indexes on foreign keys, `(listing_id, observed_at desc)` for history
   queries, GTIN/MPN lookups, and active alerts by product.
+
+### Accounts and syncing
+
+- Accounts are optional. Signed out, or with no Supabase settings, everything
+  stays on the device.
+- `createCloud()` returns an account API and a `KeyValueStore`. Screens use the
+  same store either way and don't know where data lives.
+- The watchlist, comparison history and notification preferences sync. Edits are
+  sent per item, so two devices changing different items don't undo each other.
+- An offline copy, kept per account, is removed on sign-out. Saving needs a
+  connection: a failed save is reported, never queued silently.
+- Creating an account and resetting a password happen on the dashboard, which
+  receives the emailed links. The extension signs in from its side panel.
 
 ## 7. Operating modes
 
@@ -142,7 +160,7 @@ extension's settings. Unknown values fall back to demo.
   The Currys one is a hand-written stand-in, not a saved page.
 - **Extension check** (`npm run test:extension`): the built extension in real
   Chrome against that stand-in. No live network calls in any test.
-- **Database tests** (M4): migrations + RLS policies run against a local
-  Supabase instance.
+- **Database tests** (`backend/src/database`): the real migration and its access
+  rules run in PGlite, a Postgres that runs inside Node.
 - `npm run check` = type-check + tests + build. Must pass before a
   milestone is marked complete.

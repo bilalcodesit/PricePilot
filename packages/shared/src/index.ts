@@ -14,3 +14,4 @@ export * from './demo';
 export * from './productSource';
 export * from './preferences';
 export * from './detection';
+export * from './watchlistEntry';

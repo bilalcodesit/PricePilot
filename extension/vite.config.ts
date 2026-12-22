@@ -44,8 +44,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: true,
-    // Extension files load from local disk, not the network, so the ~650 KB
-    // UI chunk (React + Recharts) has no download cost.
+    // Extension files load from local disk, not the network, so the ~920 KB
+    // UI chunk (React, Recharts and sign-in) has no download cost.
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       input: {

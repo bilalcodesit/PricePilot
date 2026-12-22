@@ -1,0 +1,13 @@
+# Sign-in settings for the PricePilot project. Anything not listed here is
+# left as it is on supabase.com.
+project_id = "pricepilot"
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**"]
+enable_signup = true
+minimum_password_length = 10
+
+[auth.email]
+enabled = true
+enable_confirmations = true

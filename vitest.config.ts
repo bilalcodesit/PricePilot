@@ -4,6 +4,8 @@ import { defineConfig } from 'vitest/config';
 // Unit tests live next to the code they test (`*.test.ts`);
 // cross-package/integration tests live in /tests.
 export default defineConfig({
+  // Never read .env: tests must not be able to reach the real Supabase project.
+  envDir: false,
   test: {
     include: ['**/*.test.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/dist/**'],

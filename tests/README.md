@@ -1,9 +1,10 @@
 # Cross-package tests
 
-Unit tests live next to the code they test (`*.test.ts`). This folder holds:
+Unit tests live next to the code they test (`*.test.ts`). This folder holds tests
+about the project as a whole, such as checking that tests can't reach the real
+Supabase project.
 
-- `fixtures/` (Milestone 3) — trimmed, saved HTML from retailer product pages
-  used to test extraction adapters offline.
-- Integration tests that span packages (e.g. extraction → matching → score).
+Tests that drive real Chrome are in `scripts/`: `npm run test:extension` and
+`npm run test:accounts`.
 
 Run everything from the repo root with `npm test`.

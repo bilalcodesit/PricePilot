@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["src"],
+  // Uses the backend's test database, which needs Node's types. This package must not.
+  "exclude": ["src/database.test.ts"]
+}
