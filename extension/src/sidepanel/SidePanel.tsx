@@ -1,9 +1,11 @@
 import { useEffect, useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import type { LiveClient } from '@pricepilot/shared';
 import { Card, CardHeader, Notice, ProductDetail, SegmentedControl, Spinner, useAccount, useComparisonHistory, useWatchlist } from '@pricepilot/ui';
 import { AccountLink, AccountPanel } from '../components/AccountPanel';
 import { AppHeader } from '../components/AppHeader';
 import { DemoProductPicker } from '../components/DemoProductPicker';
+import { OtherShops } from '../components/OtherShops';
 import { PagePanel } from '../components/PagePanel';
 import { RefreshFailed } from '../components/RefreshFailed';
 import { WatchlistPanel } from '../components/WatchlistPanel';
@@ -20,8 +22,11 @@ const Loading = () => (
   </div>
 );
 
-/** Chrome side panel: this page, sample analysis, and the watchlist. */
-export function SidePanel() {
+/**
+ * Chrome side panel: this page, sample analysis, and the watchlist.
+ * `client` talks to the local price server. It is never used in demo mode.
+ */
+export function SidePanel({ client }: { client: LiveClient }) {
   const { dataMode } = useSettings();
   const { detection, loading: detecting } = useTabDetection();
   const { active, loading, setActive } = useActiveProduct();
@@ -67,7 +72,15 @@ export function SidePanel() {
         ) : tab === 'watchlist' ? (
           <WatchlistPanel mode={dataMode} onOpen={openSample} />
         ) : tab === 'page' ? (
-          detecting ? <Loading /> : <PagePanel detection={detection} mode={dataMode} withTarget onOpenSample={(p) => openSample(p.id)} />
+          detecting ? <Loading /> : (
+            <PagePanel
+              detection={detection}
+              mode={dataMode}
+              withTarget
+              compare={dataMode === 'live' ? (page) => <OtherShops page={page} client={client} /> : undefined}
+              onOpenSample={(p) => openSample(p.id)}
+            />
+          )
         ) : loading ? (
           <Loading />
         ) : view ? (

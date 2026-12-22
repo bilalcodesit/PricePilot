@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { STORAGE_KEYS, createMemoryStore, normaliseWatchlist, type DetectedProduct } from '@pricepilot/shared';
+import { STORAGE_KEYS, createMemoryStore, normaliseWatchlist, type DetectedProduct, type LiveClient } from '@pricepilot/shared';
 import { createFakeAccount } from '@pricepilot/cloud/testing';
 import type { AccountState } from '@pricepilot/cloud';
 import { AccountProvider, StoreProvider } from '@pricepilot/ui';
@@ -10,6 +10,8 @@ import { Popup } from '../popup/Popup';
 import { installFakeChrome, kettle } from '../testing/fakeChrome';
 import { SidePanel } from './SidePanel';
 
+/** These tests run in demo mode, where using the price server at all is a mistake. */
+const NEVER_CALLED = new Proxy({} as LiveClient, { get: () => { throw new Error('demo mode used the price server'); } });
 const ID = 'currys-10111111';
 let chromeFake: ReturnType<typeof installFakeChrome>;
 beforeEach(() => {
@@ -29,7 +31,7 @@ const saved = (over: object = {}) => ({
 const SAMPLE = { productId: 'sony-wh-1000xm5-black', addedAt: '2026-12-01T00:00:00Z', targetPrice: null, alertActive: false };
 
 function setup({
-  app = <SidePanel />, items = [] as unknown[], page = null as DetectedProduct | null,
+  app = <SidePanel client={NEVER_CALLED} />, items = [] as unknown[], page = null as DetectedProduct | null,
   account = { status: 'unavailable' } as AccountState, tab = 'page',
 } = {}) {
   const store = createMemoryStore({ [STORAGE_KEYS.watchlist]: items });
@@ -54,7 +56,7 @@ const button = (name: RegExp) => screen.findByRole('button', { name });
 const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
 
 describe('saving the product on the page', () => {
-  it.each([['popup', <Popup />], ['side panel', <SidePanel />]])('saves and removes it from the %s', async (_n, app) => {
+  it.each([['popup', <Popup />], ['side panel', <SidePanel client={NEVER_CALLED} />]])('saves and removes it from the %s', async (_n, app) => {
     const { user, list } = setup({ app, page: kettle() });
     await user.click(await button(/save to watchlist/i));
     expect(await button(/saved/i)).toBeTruthy();

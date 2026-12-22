@@ -10,7 +10,7 @@
  * Keeps track of which product each tab is showing. Alarms and notifications
  * arrive in Milestone 6.
  */
-import { ensureSettings } from '../services/settings';
+import { builtInDataMode, removeStoredSettings } from '../services/settings';
 import { createLogger } from '../services/logger';
 import { readDetectionMessage, type ReportMessage } from '../services/messages';
 import { restrictStorageAccess } from '../services/storageAccess';
@@ -23,14 +23,12 @@ const log = createLogger('background');
 void restrictStorageAccess();
 
 chrome.runtime.onInstalled.addListener((details) => {
-  ensureSettings()
-    .then((s) => log.info(`Installed (${details.reason}); data mode = ${s.dataMode}`))
-    .catch((err: unknown) => log.error('Failed to initialise settings', err));
+  log.info(`Installed (${details.reason}); data mode = ${builtInDataMode()}`);
+  removeStoredSettings().catch((err: unknown) => log.error('Could not remove old settings', err));
 });
 
-chrome.runtime.onStartup.addListener(() => {
-  ensureSettings().catch((err: unknown) => log.error('Failed to load settings on startup', err));
-});
+// Having this listener is what starts the worker, and so locks storage, as soon as Chrome opens.
+chrome.runtime.onStartup.addListener(() => void restrictStorageAccess());
 
 /** A £ on the toolbar icon means a price was found on this page. */
 async function showBadge(tabId: number, detection: PageDetection | null) {

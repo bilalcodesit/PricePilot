@@ -28,11 +28,13 @@ function DetectedCard({
   product,
   mode,
   withTarget,
+  compare,
   onOpenSample,
 }: {
   product: DetectedProduct;
   mode: DataMode;
   withTarget: boolean;
+  compare?: (product: DetectedProduct) => ReactNode;
   onOpenSample: (product: Product) => void;
 }) {
   const watchlist = useWatchlist();
@@ -95,24 +97,29 @@ function DetectedCard({
           <p className="mt-3 text-xs text-ink-muted">This page doesn't give a product code, so it can't be saved.</p>
         )}
         {error && <Notice tone="danger" className="mt-3">{error}</Notice>}
-        <p className="mt-3 text-xs text-ink-muted">
-          {sample ? (
-            <>
-              Live prices from other shops aren't connected yet.{' '}
-              <button
-                type="button"
-                onClick={() => onOpenSample(sample)}
-                className="font-semibold text-ink-strong underline underline-offset-2"
-              >
-                See the sample comparison
-              </button>{' '}
-              for this product, with made-up prices.
-            </>
-          ) : (
-            "Live prices from other shops aren't connected yet, so there's nothing to compare this with."
-          )}
-        </p>
+        {!compare && (
+          <p className="mt-3 text-xs text-ink-muted">
+            {mode === 'live' ? (
+              'Keep PricePilot open beside the page to compare this with other shops.'
+            ) : sample ? (
+              <>
+                Live prices from other shops aren't connected yet.{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenSample(sample)}
+                  className="font-semibold text-ink-strong underline underline-offset-2"
+                >
+                  See the sample comparison
+                </button>{' '}
+                for this product, with made-up prices.
+              </>
+            ) : (
+              "Live prices from other shops aren't connected yet, so there's nothing to compare this with."
+            )}
+          </p>
+        )}
       </Card>
+      {compare?.(product)}
       {withTarget && id && item && (
         <div>
           <PriceAlertForm
@@ -146,18 +153,21 @@ export function PagePanel({
   detection,
   mode,
   withTarget = false,
+  compare,
   onOpenSample,
 }: {
   detection: PageDetection | null;
   mode: DataMode;
   /** Offer a target price for saved products. Needs the side panel's room. */
   withTarget?: boolean;
+  /** Live mode: shows other shops' prices under the page's own. */
+  compare?: (product: DetectedProduct) => ReactNode;
   onOpenSample: (product: Product) => void;
 }) {
   if (detection?.status === 'product') {
     const { product } = detection;
     // Keyed by address so an error about one product never shows on another.
-    return <DetectedCard key={product.url} product={product} mode={mode} withTarget={withTarget} onOpenSample={onOpenSample} />;
+    return <DetectedCard key={product.url} product={product} mode={mode} withTarget={withTarget} compare={compare} onOpenSample={onOpenSample} />;
   }
   if (detection?.status === 'unreadable') {
     return <Message title="We can't read this price">{WHY[detection.reason]}</Message>;

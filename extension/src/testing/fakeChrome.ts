@@ -30,6 +30,7 @@ export function installFakeChrome() {
       session,
       onChanged: { addListener: (l: Listener) => listeners.add(l), removeListener: (l: Listener) => listeners.delete(l) },
     },
+    runtime: { id: 'fakeextensionid' },
     tabs: { query: async () => [{ id: 1 }], onActivated: event },
     windows: { getCurrent: async () => ({ id: 1 }) },
     sidePanel: { open: async () => {} },
