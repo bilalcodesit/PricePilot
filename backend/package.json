@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@pricepilot/shared": "^0.1.0"
+    "@pricepilot/shared": "^0.1.0",
+    "@pricepilot/extraction": "^0.1.0",
+    "jsdom": "^31.0.1"
   }
 }

@@ -14,6 +14,9 @@ Thumbs.db
 supabase/.branches
 supabase/.temp
 
+# Tracked products, price history and saved pages from the local server
+/data/
+
 # Editor
 .vscode/*
 !.vscode/extensions.json

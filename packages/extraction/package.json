@@ -1,0 +1,16 @@
+{
+  "name": "@pricepilot/extraction",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads products from shop pages. Used by the extension (the open page) and the local server (fetched pages). Takes a Document; never runs page scripts or makes requests.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pricepilot/shared": "^0.1.0"
+  }
+}
