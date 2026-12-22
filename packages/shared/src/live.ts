@@ -56,7 +56,7 @@ export type ListingProblem =
   | { kind: 'failed'; reason: FetchFailure; at: string };
 
 /**
- * reference:   the first listing added, which the others are compared with
+ * reference:   the first listing added whose page has been read. The others are compared with it
  * gtin / mpn:  confirmed as the same product, and how
  * unconfirmed: neither matched. Shown, but never ranked
  * unknown:     its page hasn't been read yet, so there's nothing to compare
@@ -76,7 +76,7 @@ export interface TrackedListing {
 export interface TrackedProduct {
   id: string;
   addedAt: string;
-  /** In the order added. The first is the reference. */
+  /** In the order added. */
   listings: TrackedListing[];
 }
 
@@ -89,7 +89,7 @@ export interface LiveListingView extends TrackedListing {
 }
 export interface LiveProductView {
   id: string;
-  /** The reference's title, or null until it has been read. */
+  /** The reference's title, or null until a page has been read. */
   name: string | null;
   brand: string | null;
   addedAt: string;
