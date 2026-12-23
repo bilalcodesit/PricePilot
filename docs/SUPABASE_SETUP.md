@@ -5,6 +5,11 @@ products. This takes about 20 minutes, mostly in your web browser. You only do i
 
 PricePilot works without this. Until it's done, everything is saved on the device only.
 
+> **Not usable from start to finish at the moment.** PricePilot is now only an
+> extension, and it can sign in but has no screen for creating an account or
+> resetting a password. Those need a small web page of their own before accounts
+> are switched on. The rest of this guide still describes the project correctly.
+
 Supabase changes its website now and then, so a menu name may differ slightly
 from what's written here. Look for the closest match.
 
@@ -53,8 +58,8 @@ Also check that **Allow new users to sign up** is **on**. Save your changes.
 - **Site URL:** `http://localhost:5173`
 - **Redirect URLs:** choose **Add URL** and enter `http://localhost:5173/**`
 
-Save. These make the links in confirmation and password-reset emails open
-PricePilot on your computer. When the dashboard goes online, its real address must be added here.
+Save. Links in confirmation and password-reset emails return to these addresses.
+Nothing answers there now. When accounts get a web page, put its real address here.
 
 ## 4. Find your two public values
 
@@ -113,9 +118,8 @@ The settings are only picked up when the app is built.
 
 1. Run `npm.cmd run build`.
 2. In Chrome, open `chrome://extensions` and choose the reload icon on the PricePilot card.
-3. If the dashboard is running, press **Ctrl+C** in its terminal to stop it. Then run
-   `npm.cmd run dev:dashboard` and open http://localhost:5173.
-4. Create an account on the dashboard, open the link in the confirmation email, then sign in.
+3. **Sign in** now appears at the top of the side panel. Creating an account has to
+   wait for its own page (see the note at the top).
 
 ## Good to know
 

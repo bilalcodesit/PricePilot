@@ -2,6 +2,8 @@
 
 _Last updated: 2026-12-23_
 
+**PricePilot is now only a Chrome extension, plus a small price server on your laptop.** The website (the "dashboard") was removed on 2026-12-23, by the owner's decision. What it did for real prices moved into the extension's side panel. The website stays in the git history. Older milestones below describe what was built at the time, so they still mention it.
+
 ## Milestones
 
 | # | Milestone | Status |
@@ -16,28 +18,37 @@ _Last updated: 2026-12-23_
 
 ## Milestone 5 — Comparing real prices (on this laptop, for personal use)
 
-**Live mode can now compare real prices from shop pages you add.** A small program on your laptop (the "price server") reads those pages, and the dashboard and extension show the results. Demo mode is still the default. Before any public launch, this must be replaced by price feeds the shops have approved.
+**Live mode can now compare real prices from shop pages you add.** A small program on your laptop (the "price server") reads those pages, and the extension's side panel shows the results. Demo mode is still the default. Before any public launch, this must be replaced by price feeds the shops have approved.
 
 ### Built
-- **Add a product by pasting its page address** on the dashboard, then add other shops' pages for the same product. The extension can also add the Currys page you're on.
+- **Add the product you're looking at** on Currys, Scan or Overclockers with one button, or paste a page's address under the side panel's **Compare** tab. Then add other shops' pages for the same product.
+- **Recognises product pages on Currys, Scan and Overclockers.** Chrome asks for access to the two new sites.
+- **Everything in the side panel**: the list of products you're comparing, each shop's price, refreshing, removing, and price history.
 - **Compares only the same product.** Pages must match by barcode, or by brand and part number. Anything else is shown separately and never ranked.
 - **Reads Scan and Overclockers pages**, built from real saved pages. A Currys reader exists too, but see the limits below.
 - **Refuses to guess**: used, refurbished and bundle pages, prices without VAT, "from" prices and conflicting prices are turned away with a reason.
 - **Leaves doubtful prices out of the ranking**: those over 24 hours old, and those a later check could no longer confirm.
 - **Price history** starts when you add a product, and gains a point on days you refresh.
 - **Polite to shops, with no setting to turn it off**: follows each shop's rules for automated tools, waits at least 10 seconds between requests to a shop, reuses a page for 6 hours, and says it is PricePilot. If a shop refuses, it is left alone for at least 24 hours.
-- **Private**: only this laptop can reach the server, and it answers only your dashboard and your copy of the extension. Prices and history stay in the `data` folder.
+- **Private**: only this laptop can reach the server, and it answers only your copy of the extension. Prices and history stay in the `data` folder.
 
 ### Verified
-- **1,292 automated tests**, type-checks and both builds pass.
-- `npm run test:extension`: 25 checks in real Chrome.
-- `npm run test:live`: the real server, dashboard and extension working together in Chrome, with **pretend shops**. It covers adding, comparing, a shop that refuses, refreshing, and restarting the server.
+Before the website was removed:
+- **1,292 automated tests**, type-checks and both builds passed, with 25 checks of the extension in real Chrome.
+- `npm run test:live`: the real server, dashboard and extension working together in Chrome, with **pretend shops**. It covered adding, comparing, a shop that refuses, refreshing, and restarting the server.
 - An independent review of whether prices are read and compared correctly. All 10 problems it found are fixed.
 - A security review of the server, both apps and the public repo. No website could get in, and nothing private is in the repo. It found 6 problems with visiting shops too often or too rarely, or showing old prices as current. A check of extreme pages found some that could freeze the server. All are fixed and have tests.
 - **One real page each from Scan and Overclockers**, on 2026-12-23: the same Samsung SSD, read correctly at both, matched by part number and ranked.
+- **The owner saw real prices in the dashboard** on 2026-12-23, before it was removed.
+
+As an extension only, later on 2026-12-23:
+- **1,241 automated tests**, the type-check and the build pass. There are fewer tests than before because the website's own went with it.
+- **25 checks in real Chrome** pass, and so does `npm run test:live`: the real server and the side panel working together, with pretend shops.
+- `npm run test:accounts` passes, on a practice database. It found that "can't reach your account" stayed on screen after a save had worked. Fixed, with a test.
+- The readers gave the right details from saved real pages from Scan and Overclockers. Neither shop's live website has been opened with the extension yet.
 
 ### Not proven yet
-- Real shop pages have been tried with only one product, and not yet through the dashboard or the extension.
+- Real prices in the extension. The owner has seen them only in the dashboard.
 - Pages that are unusually large or complicated are refused as "too big to read safely". No real page we have comes close, but Currys and Argos pages haven't been measured.
 
 ### Limits
@@ -50,14 +61,16 @@ _Last updated: 2026-12-23_
 - You can track up to 50 products, with up to 8 shop pages each.
 
 ### Left to do
-1. The owner tries real prices in the dashboard and the extension.
-2. Decide when to merge `feature/scraping`.
+1. The owner tries real prices in the extension.
+2. Decide when to merge `feature/scraping` and `feature/extension-only`.
 
 ## Milestone 4 — Accounts and saved products (accounts switched off for now)
 
 **PricePilot currently runs on one laptop, with no accounts.** Saved products stay in the browser and nothing is sent to Supabase. To switch accounts on later, remove the `# ` from the two `VITE_SUPABASE_` lines in `.env`, rebuild, and reload the extension.
 
-### Built
+**Since the website was removed, accounts can't be used from start to finish.** The extension can sign in and sync, but creating an account, resetting a password and deleting an account have no screen. They need a small web page of their own before accounts are switched on.
+
+### Built (at the time, with the website)
 - **Accounts**: create an account, confirm by email, sign in and out, reset a forgotten password, change password, delete the account and everything in it. All on the dashboard's new **Account** page; the extension's side panel signs in and out.
 - **Accounts are optional.** Signed out, everything stays in the browser as before.
 - **One watchlist everywhere**: watchlist, alerts, comparison history and notification choices are the same in the extension and dashboard when signed in. Products saved before signing in move into the account.
@@ -119,22 +132,20 @@ _Last updated: 2026-12-23_
 
 ## Outstanding tasks
 - Finish Milestone 5 (see its "Left to do" list)
-- Let the extension recognise the open page on Scan, Overclockers and Argos, as it does on Currys (one at a time; each adds one site permission)
+- Let the extension recognise the open page on Argos. This needs a real product page saved from your browser first
 - Before launch: replace page reading with price feeds the shops have approved
-- When accounts are switched on: try them with a real email (steps under Testing instructions)
+- Before accounts are switched on: build a small page for creating an account and resetting a password, then try them with a real email
 - Before launch: connect a proper email service. Supabase's built-in one is for testing only and sends very few emails an hour
 
 ## Known bugs / limitations
-- Signed out, the extension and dashboard watchlists are **separate**. Sharing one needs accounts switched on.
-- Emailed links (confirm, reset) must be opened in the same browser that asked for them, and point to this computer (`localhost:5173`), so the dashboard must be running.
-- If too many emails are requested, a password reset still says "check your email". Saying otherwise would reveal who has an account.
+- Accounts have no screen for creating one, resetting a password or deleting one (see Milestone 4). They are switched off.
+- Watchlist and targets saved in the old dashboard don't carry over to the extension: each kept its own. Products compared in live mode do, because the price server keeps them.
 - A saved product's price updates only when its page is viewed with the popup or side panel open.
 - Free Supabase projects pause after a period without use. Un-pause from the Supabase website.
 - After account deletion, other signed-in devices find out when next opened or used.
-- The demo/live mode switch is a setting in `.env` (`VITE_PRICEPILOT_MODE`), not a button. After changing it, rebuild and reload the extension, and restart the dashboard.
-- Live mode needs the price server running. Without it, the apps say how to start it and never fall back to sample data.
+- The demo/live mode switch is a setting in `.env` (`VITE_PRICEPILOT_MODE`), not a button. After changing it, rebuild and reload the extension.
+- Live mode needs the price server running. It also needs the extension's ID in `.env`. Without the server, the side panel says how to start it and never falls back to sample data.
 - No product photos: category icons are used instead of hot-linking retailer images.
-- The dashboard's main bundle is about 295 KB gzipped (mostly charts and sign-in); split it by page if it grows.
 - Price-alert notifications aren't sent yet (Milestone 6). The "Target reached" status is shown in the UI.
 
 ## Required external accounts
@@ -143,7 +154,7 @@ _Last updated: 2026-12-23_
 | Supabase | Database, auth, Edge Functions, cron | ✅ Set up (Milestone 4) |
 | Awin (publisher) + approval from Currys, Argos, Scan, Overclockers | Approved price feeds | Before a public launch. **Apply early** |
 | Amazon Associates UK + product API access | Amazon prices | Before a public launch |
-| Vercel | Host the dashboard | Milestone 7 |
+| Web hosting, such as Vercel | A page for creating accounts, if they are switched on | Only then |
 | Chrome Web Store developer account | Publishing | Milestone 7 |
 | Stripe | Payments | Later phase |
 
@@ -153,12 +164,11 @@ The Supabase address and public key, in `.env` on this computer (never committed
 ## Testing instructions
 ```bash
 npm install
-npm run check              # type-check + all tests + builds
+npm run check              # type-check + all tests + build
 npm run test:extension     # after a build: checks the extension in real Chrome
 npm run test:live          # live mode in real Chrome, with pretend shops (stop the price server first)
-npm run test:accounts      # accounts across both apps, on a practice database
+npm run test:accounts      # sign-in and syncing in the extension, on a practice database
 npm run check:supabase     # checks the real Supabase project's settings
-npm run dev:dashboard      # http://localhost:5173
 npm run build:extension
 ```
 
@@ -166,29 +176,17 @@ npm run build:extension
 `extension/dist` (if already loaded, click the ↻ reload icon on its card).
 
 **Real prices (Milestone 5):**
-1. Open `.env` in the PricePilot folder and set `VITE_PRICEPILOT_MODE=live`. For the extension, also set `PRICEPILOT_EXTENSION_ID=` to the 32 letters shown under PricePilot at `chrome://extensions`.
-2. In PowerShell, in the PricePilot folder, run `npm.cmd run build:extension`. Then click ↻ on PricePilot at `chrome://extensions`.
+1. Open `.env` in the PricePilot folder. Set `VITE_PRICEPILOT_MODE=live`, and set `PRICEPILOT_EXTENSION_ID=` to the 32 letters shown as PricePilot's ID at `chrome://extensions`.
+2. In PowerShell, in the PricePilot folder, run `npm.cmd run build:extension`. Then click ↻ on PricePilot at `chrome://extensions`. If Chrome asks about access to Scan and Overclockers, allow it.
 3. Run `npm.cmd run server` and leave that window open.
-4. In a second PowerShell window, run `npm.cmd run dev:dashboard` and leave it open too.
-5. Open http://localhost:5173, go to **Products**, and paste the address of a product page on Scan. The price should appear in under a minute and match the shop's page.
-6. Open the product and add the Overclockers page for the same item. Check it says why the two match, and which is cheaper.
-7. To go back to sample data, set the mode to `demo`, repeat step 2 and restart the dashboard.
-
-**Accounts (only once switched on):**
-1. Run `npm.cmd run dev:dashboard` and leave it running. Open http://localhost:5173 in Chrome and choose **Sign in**, then **Create an account**.
-2. Open the emailed link in the same Chrome. You should end up signed in.
-3. On `chrome://extensions`, click ↻ on PricePilot. Open its side panel, choose **Sign in** and use the same details.
-4. Open a Currys product and click **Save to watchlist**. It should appear on the dashboard's **Watchlist** when you switch to that tab.
-5. Remove it on the dashboard. It should go from the side panel when you click back into it.
-6. Sign out of one. Its saved products should disappear there and stay in the other.
+4. Open a product at Scan, click PricePilot, then **Keep open beside the page**. The price should match the page.
+5. Click **Compare with other shops**.
+6. Open the **Compare** tab, choose the product and paste the address of the same product at Overclockers. In under a minute it should say why the two match, and which is cheaper.
+7. To go back to sample data, set the mode to `demo` and repeat step 2.
 
 **Reading prices (Milestone 3):**
-1. Open any product page on **currys.co.uk**. A yellow **£** should appear on the PricePilot icon.
+1. Open any product page on **currys.co.uk**, **scan.co.uk** or **overclockers.co.uk**. A yellow **£** should appear on the PricePilot icon.
 2. Click the icon. The name, price and stock should **match the page exactly**. Try 4 or 5 products, including one on sale and one out of stock.
 3. If it says "We can't read this price" or the price is wrong, note the page address and the message.
 4. Click **Keep open beside the page**, then open another product. The panel should follow.
 5. Open the side panel's **Samples** tab and pick **Sony WH-1000XM5** to see the full comparison, history and Deal Score.
-
-**Dashboard:** open http://localhost:5173, go to **Products**, save a few, set
-alerts from a product page, then check **Overview**, **Watchlist**, **Price
-alerts** (edit/pause/remove), **History** and **Settings**.

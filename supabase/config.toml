@@ -3,6 +3,8 @@
 project_id = "pricepilot"
 
 [auth]
+# Where emailed links return to. Nothing answers here since the website was removed:
+# creating an account and resetting a password need a page of their own first.
 site_url = "http://localhost:5173"
 additional_redirect_urls = ["http://localhost:5173/**"]
 enable_signup = true

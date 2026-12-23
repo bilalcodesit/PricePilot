@@ -29,12 +29,10 @@
 │                    ──► Awin feed provider (live, planned)            │
 │                    ──► Amazon product API provider (live, planned)   │
 └──────────────────────────────────────────────────────────────────────┘
-      ▲
-      │  same Supabase APIs
-┌─────┴──────────────┐
-│ Web dashboard      │  React app hosted on Vercel
-└────────────────────┘
 ```
+
+The extension is the only app. There was a web dashboard until 2026-12-23, when
+the owner decided PricePilot should be an extension only.
 
 ### Live mode today (personal use, one laptop)
 
@@ -42,17 +40,17 @@ The Supabase functions and providers above are the design for a public version.
 For now, live mode uses a local server instead:
 
 ```
-Dashboard / side panel ──► live client ──► local server (127.0.0.1:4317)
-                                              │
+Side panel ──► live client ──► local server (127.0.0.1:4317)
+                                   │
                           tracking ──► provider ──► page fetcher ──► shop page
                              │             │
                          data/ (JSON)   page reader (packages/extraction)
 ```
 
-- `packages/shared/src/live.ts` is the contract between the server and both apps.
+- `packages/shared/src/live.ts` is the contract between the server and the extension.
 - The page fetcher is the only code that contacts a shop, and it enforces every
   rule in `docs/DATA_SOURCES.md` itself.
-- Checks run in the background. The apps ask again until `checking` is false.
+- Checks run in the background. The panel asks again until `checking` is false.
 
 ## 2. Packages (npm workspaces monorepo)
 
@@ -61,15 +59,14 @@ Dashboard / side panel ──► live client ──► local server (127.0.0.1:4
 | `@pricepilot/shared` | `packages/shared` | Domain types, money/price parsing, retailer registry, data-mode rules, provider interface. Pure TypeScript, no browser/server APIs. | No |
 | `@pricepilot/extraction` | `packages/extraction` | Reads product details from each shop's pages. Used by the extension and the local server. | No |
 | `@pricepilot/ui` | `packages/ui` | Design tokens (`theme.css`) and React components. | No |
-| `@pricepilot/cloud` | `packages/cloud` | Accounts and syncing between devices, over Supabase. Used by both apps. | **No** — public key only |
+| `@pricepilot/cloud` | `packages/cloud` | Accounts and syncing between devices, over Supabase. | **No** — public key only |
 | `@pricepilot/extension` | `extension` | Chrome MV3 extension. | **No** — shipped to users |
-| `@pricepilot/dashboard` | `dashboard` | Web dashboard. | **No** — shipped to browsers |
 | `@pricepilot/backend` | `backend` | The local price server. Later, provider adapters and scheduled jobs. | Yes (via env vars, server-side only) |
 | — | `supabase` | SQL migrations, RLS policies, Edge Function entry points. | Yes (Supabase secrets) |
 
 **Why a monorepo with shared packages?** Price parsing, product matching and
 the deal score must give identical answers everywhere. One implementation,
-imported by each app, prevents the copies drifting apart. Shared packages are
+imported everywhere, prevents the copies drifting apart. Shared packages are
 consumed as TypeScript source (no separate build step); Vite and Vitest
 compile them directly.
 
@@ -88,7 +85,7 @@ compile them directly.
    structured data that shop publishes (JSON-LD or microdata, plus Open Graph tags
    for Currys), checks that the data belongs to this page, and reports a
    confidence level. One generic selector is never used for all sites.
-   The extension wraps the Currys reader in an adapter
+   The extension wraps the Currys, Scan and Overclockers readers in adapters
    (`extension/src/content/adapters`). Prices it detects are `user_observed`. They
    are shown in both modes and never enter a sample comparison. In live mode they
    are compared with `scraped` prices, but never sent to the server.
@@ -96,12 +93,12 @@ compile them directly.
    when idle. All listeners are registered synchronously at top level; no
    important state lives in memory — it lives in `chrome.storage`. Scheduled
    work uses `chrome.alarms` (planned), which survives suspension.
-6. **Minimum permissions.** Currently `storage`, `sidePanel` and
-   access to `www.currys.co.uk`. Other retailer domains, `notifications` and
+6. **Minimum permissions.** Currently `storage`, `sidePanel` and access to the
+   Currys, Scan and Overclockers sites. Other retailer domains, `notifications` and
    `alarms` are added only in the milestone that needs them (see
    `docs/SECURITY.md`).
 
-## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys; the rest planned for a public version)*
+## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys, Scan and Overclockers; the rest planned for a public version)*
 
 Live mode does the comparison through the local server today (see section 1).
 The panel sends it the page's address, never the price on the page.
@@ -162,8 +159,10 @@ Source: `supabase/migrations`. Setup: `docs/SUPABASE_SETUP.md`.
   sent per item, so two devices changing different items don't undo each other.
 - An offline copy, kept per account, is removed on sign-out. Saving needs a
   connection: a failed save is reported, never queued silently.
-- Creating an account and resetting a password happen on the dashboard, which
-  receives the emailed links. The extension signs in from its side panel.
+- The extension signs in from its side panel. Creating an account and resetting a
+  password need a web page to receive the emailed links. There hasn't been one since
+  the dashboard was removed, so `createCloud()` refuses both unless it is given an
+  `accountPageUrl`.
 
 ## 7. Operating modes
 
@@ -174,7 +173,7 @@ Source: `supabase/migrations`. Setup: `docs/SUPABASE_SETUP.md`.
 | Writes to real history | Never | Yes, in `data/` on this laptop, when a price is added or refreshed |
 | Accounts needed | None | None |
 
-Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) when each app is built. It
+Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) when the extension is built. It
 isn't stored, so changing it needs a rebuild. Unknown values fall back to demo.
 
 ## 8. Testing strategy
@@ -186,8 +185,8 @@ isn't stored, so changing it needs a rebuild. Unknown values fall back to demo.
   a hand-written stand-in.
 - **Extension check** (`npm run test:extension`): the built extension in real
   Chrome against that stand-in.
-- **Live mode check** (`npm run test:live`): the real server, dashboard and
-  extension together in Chrome, with pretend shops. Takes about a minute, because
+- **Live mode check** (`npm run test:live`): the real server and extension
+  together in Chrome, with pretend shops. Takes about a minute, because
   the 10-second wait between requests is real.
 - No test contacts a shop.
 - **Database tests** (`backend/src/database`): the real migration and its access

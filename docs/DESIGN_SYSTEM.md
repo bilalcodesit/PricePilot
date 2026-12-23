@@ -1,8 +1,7 @@
 # Design system
 
 Source of truth: `packages/ui/src/theme.css` (tokens) and
-`packages/ui/src/components` (React components). A live reference page is
-served by the dashboard: `npm run dev:dashboard` → http://localhost:5173.
+`packages/ui/src/components` (React components).
 
 ## The idea
 
@@ -42,12 +41,11 @@ Font: Archivo Variable (with its width axis), bundled locally. Use `numerals`
 supported retailer HTTPS URLs) · `ProductThumb` · `Logo` / `LogoMark` ·
 `Notice` · `EmptyState` · `Spinner` · `Skeleton`.
 
-**Product features** (shared by the side panel and dashboard):
+**Product features:**
 `PriceTicket` · `ProductSummary` · `DealScoreCard` / `DealScorePill` / `ScoreScale` ·
-`ComparisonList` · `PriceHistoryChart` · `PriceAlertForm` · `ProductDetail`
-(`layout="narrow"` for the side panel, `"wide"` for the dashboard).
+`ComparisonList` · `PriceHistoryChart` · `PriceAlertForm` · `ProductDetail`.
 
-**Data hooks:** `StoreProvider` (each app supplies its storage),
+**Data hooks:** `StoreProvider` (the extension supplies its storage),
 `useWatchlist`, `useComparisonHistory`, `useStoredValue`.
 
 ## Charts
