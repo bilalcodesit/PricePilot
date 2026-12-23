@@ -24,10 +24,9 @@ export async function until(what, fn, ms = 5000) {
 }
 
 /**
- * `hosts` gives some addresses a home on this computer, such as { 'localhost:5173': '127.0.0.1:50123' }.
  * `onRequest` is told every address each tab asks for, and whether `pages` had an answer for it.
  */
-export function startChrome(profile, { onBrowserError, hosts = {}, onRequest }) {
+export function startChrome(profile, { onBrowserError, onRequest }) {
   const chrome = [
     process.env.CHROME_PATH,
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -43,7 +42,7 @@ export function startChrome(profile, { onBrowserError, hosts = {}, onRequest }) 
       '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
       '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
       // No internet: every name except this computer's own address fails to resolve.
-      `--host-resolver-rules=${Object.entries(hosts).map(([from, to]) => `MAP ${from} ${to}, `).join('')}MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
       `--user-data-dir=${profile}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
   );

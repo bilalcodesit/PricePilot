@@ -33,7 +33,7 @@ const profile = join(temp, 'profile');
 async function build(mode) {
   const dir = join(temp, mode);
   // Values set here win over any .env file.
-  const env = { ...process.env, VITE_PRICEPILOT_MODE: mode, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_DASHBOARD_URL: 'http://localhost:5173', NODE_ENV: 'production' };
+  const env = { ...process.env, VITE_PRICEPILOT_MODE: mode, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', NODE_ENV: 'production' };
   for (const args of [['--emptyOutDir'], ['-c', 'vite.content.config.ts']]) {
     await new Promise((done, fail) => {
       let output = '';
@@ -399,8 +399,6 @@ try {
     await click(side, 'Refresh prices');
     await shows(side, 'Checking now');
     await until('new price', async () => (await side.text()).includes('Scan is £10.00 cheaper than this page'), 8000);
-    const link = await side.eval(`[...document.querySelectorAll('a')].find((a) => a.innerText === 'Open on the dashboard')?.href`);
-    if (link !== 'http://localhost:5173/products/p1') throw new Error(`dashboard link: ${link}`);
   });
   await check('live: every request came from the side panel with our header', () => {
     const wrong = price.requests.find((r) => r.origin !== `chrome-extension://${live}` || (r.method !== 'OPTIONS' && r.header !== '1'));

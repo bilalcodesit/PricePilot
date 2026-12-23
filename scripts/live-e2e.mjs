@@ -1,10 +1,10 @@
 /**
- * Runs the real price server, dashboard and extension together, in a temporary
+ * Runs the real price server and extension together, in a temporary
  * Chrome with no internet. Only the shops are pretend: their pages are written
  * by hand, and any request nobody planned for fails the run. The 10-second wait
- * between requests to a shop is real, so this takes about a minute. Both apps
- * are built, and prices kept, in a temporary folder: .env, data/ and your own
- * builds aren't touched.
+ * between requests to a shop is real, so this takes about a minute. The extension
+ * is built, and prices kept, in a temporary folder: .env, data/ and your own
+ * build aren't touched.
  *
  *   npm run test:live
  */
@@ -25,7 +25,7 @@ import {
   refuseInternet,
   scanPage,
 } from '../backend/src/testing/standInShops.ts';
-import { buildApps, serveDashboard } from './e2e/builds.mjs';
+import { buildExtension } from './e2e/builds.mjs';
 import { startChrome, until } from './e2e/chrome.mjs';
 import { listen } from './e2e/http.mjs';
 
@@ -34,9 +34,10 @@ const TIME_LIMIT_MS = 300_000;
 const CHECK_MS = 40_000;
 /** For everything else. Opening a page can take several seconds on a busy computer. */
 const PAGE_MS = 20_000;
-const DASHBOARD = 'http://localhost:5173';
 const SERVER = 'http://127.0.0.1:4317';
 const NAME = 'Examplecorp Stand-In 2TB SSD';
+/** Has no product on it. */
+const CURRYS_HOME = 'https://www.currys.co.uk/';
 /** A second product at Currys, asked about only after Currys has refused us. */
 const CURRYS_OTHER_URL = CURRYS_URL.replace('10999999', '10888888');
 
@@ -109,7 +110,8 @@ async function startServer() {
 }
 
 try {
-  // Asked first, so a server that's already running is reported before the slow part.
+  // Asked first, so a server that's already running is reported before the slow part. Any id will do.
+  writeFileSync(envFile, `PRICEPILOT_EXTENSION_ID=${'a'.repeat(32)}\n`);
   await startServer().catch((e) => {
     throw e.code === 'EADDRINUSE' ? new Error('Port 4317 is in use. Stop the PricePilot server (Ctrl+C in its window), then run this again.') : e;
   });
@@ -117,96 +119,101 @@ try {
   server = null;
 
   const [site] = (webs = [await listen()]);
-  const apps = await buildApps(temp, { supabaseUrl: '', publicKey: '', dashboardUrl: DASHBOARD, mode: 'live' }, building);
-  serveDashboard(site, apps.dashboard);
-  console.log(`  ok    both apps built in live mode (${Math.round((Date.now() - started) / 1000)} seconds)`);
+  // Plays another website, which the server must not answer.
+  site.handle((_req, res) => res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Another site</title>'));
+  const extension = await buildExtension(temp, { supabaseUrl: '', publicKey: '', mode: 'live' }, building);
+  console.log(`  ok    extension built in live mode (${Math.round((Date.now() - started) / 1000)} seconds)`);
 
   // What the shopper sees in their own browser, which Currys does allow.
   const shopPages = {
+    [CURRYS_HOME]: '<!doctype html><title>Stand-in home page</title>',
     [CURRYS_URL]: currysPage('159.00'),
     [CURRYS_OTHER_URL]: currysPage('75.00', '10888888', { name: 'Examplecorp Stand-In Webcam', mpn: 'EX-WEBCAM', gtin: '4006381333931' }),
   };
-  const local = [DASHBOARD, SERVER, site.url].map((u) => `${u}/`);
+  const local = [SERVER, site.url].map((u) => `${u}/`);
   chrome = startChrome(join(temp, 'profile'), {
     onBrowserError: (tab, text) => fail(`browser error in ${tab}`, text.slice(0, 600)),
-    // The dashboard keeps its real address, so the server's own list of who may use it is what's tested.
-    hosts: { 'localhost:5173': new URL(site.url).host },
     onRequest: (tab, url, answered) => {
+      // Chrome asks for a shop's icon by itself. The stand-in answers "not found", so it goes nowhere.
+      if (tab === 'shop' && new URL(url).pathname === '/favicon.ico') return;
       if (answered || /^(chrome-extension|data|blob|about):/.test(url) || local.some((l) => url.startsWith(l))) return;
       shops.unexpected.push(`${tab}: ${url}`);
     },
   });
-  const extensionId = await chrome.loadExtension(apps.extension);
+  const extensionId = await chrome.loadExtension(extension);
   // What the owner does by hand: copy the id Chrome shows into .env, then start the server.
   writeFileSync(envFile, `PRICEPILOT_EXTENSION_ID=${extensionId}\n`);
   await startServer();
 
-  const dash = await chrome.openTab('dashboard', `${DASHBOARD}/products`, { newWindow: true });
+  // The panel reads the tab in front in its own window. A page with no product comes first.
+  const shop = await chrome.openTab('shop', CURRYS_HOME, { pages: shopPages });
+  const panel = await chrome.openTab('side panel', `chrome-extension://${extensionId}/sidepanel.html`, { background: true, width: 380 });
+  await until('side panel to open', () => panel.eval(`!!document.querySelector('header')`), 20_000);
+  await panel.activate();
   const asked = () => shops.requests.map((r) => r.url);
   const robotsOf = (url) => `${new URL(url).origin}/robots.txt`;
   let contacted = [];
-  let productPath = '';
+  /** Compare may still have the last product open. */
+  const backToList = () =>
+    until('the product list', async () => {
+      if ((await panel.text()).includes("Paste a product page's address")) return true;
+      await panel.click('button', 'All products');
+      return false;
+    }, PAGE_MS);
 
-  await check('dashboard: connects to the real server, and opening it contacts no shop', async () => {
-    await dash.shows(['No products yet'], { ms: PAGE_MS });
+  await check('Compare: connects to the real server, and opening it contacts no shop', async () => {
+    await panel.click('tab', 'Compare');
+    await panel.shows(['No products yet'], { ms: PAGE_MS });
     equal(asked(), [], 'requests to shops');
   });
-  await check('dashboard: a pasted link is checked and its price shown', async () => {
-    await dash.type("Paste a product page's address", `${SCAN_URL}?utm_source=mail&gclid=abc123#reviews`);
-    await dash.click('button', 'Add product');
-    await dash.shows(['Product from Scan, not read yet', 'Checking now'], { ms: PAGE_MS });
-    await dash.shows([NAME, '£149.99', 'Only confirmed price', 'Read from shop'], { not: ['Checking now'], ms: CHECK_MS });
+  await check('Compare: a pasted link is checked and its price shown', async () => {
+    await panel.type("Paste a product page's address", `${SCAN_URL}?utm_source=mail&gclid=abc123#reviews`);
+    await panel.click('button', 'Add product');
+    await panel.shows(['Product from Scan, not read yet', 'Checking now'], { ms: PAGE_MS });
+    await panel.shows([NAME, '£149.99', 'Only confirmed price', 'Read from shop'], { not: ['Checking now'], ms: CHECK_MS });
   });
-  await check("dashboard: another shop's page is matched and compared", async () => {
-    await dash.click('link', NAME);
-    await dash.type("Add another shop's page for this product", `${OVERCLOCKERS_URL}?ref=newsletter`);
-    await dash.click('button', 'Add shop');
-    await dash.shows(['Waiting to be checked'], { ms: PAGE_MS });
-    await dash.shows(['£139.50', 'Cheapest', '£10.49 more', 'Same product: the barcode matches'], { not: ['Waiting to be checked'], ms: CHECK_MS });
-    productPath = await dash.eval('location.pathname');
+  await check("Compare: another shop's page is matched and compared", async () => {
+    await panel.click('button', NAME);
+    await panel.type("Add another shop's page for this product", `${OVERCLOCKERS_URL}?ref=newsletter`);
+    await panel.click('button', 'Add shop');
+    await panel.shows(['Waiting to be checked'], { ms: PAGE_MS });
+    await panel.shows(['£139.50', 'Cheapest', '£10.49 more', 'Same product: the barcode matches'], { not: ['Waiting to be checked'], ms: CHECK_MS });
   });
-  await check('dashboard: a shop that refuses us is explained, and the others still compared', async () => {
-    await dash.type("Add another shop's page for this product", `${CURRYS_URL}?cmpid=email`);
-    await dash.click('button', 'Add shop');
-    await dash.shows(["Currys doesn't allow PricePilot to read its pages", "We won't try to get round that", '£139.50', '£149.99'], { ms: CHECK_MS });
+  await check('Compare: a shop that refuses us is explained, and the others still compared', async () => {
+    await panel.type("Add another shop's page for this product", `${CURRYS_URL}?cmpid=email`);
+    await panel.click('button', 'Add shop');
+    await panel.shows(["Currys doesn't allow PricePilot to read its pages", "We won't try to get round that", '£139.50', '£149.99'], { ms: CHECK_MS });
     contacted = asked();
   });
+  await check('Compare: refreshing inside 6 hours says the pages were kept, and asks no shop', async () => {
+    await panel.click('button', 'Refresh prices');
+    await panel.shows(['2 pages kept as they were', "Currys doesn't allow PricePilot, so we left it alone"], { ms: PAGE_MS });
+    equal(asked(), contacted, 'requests to shops');
+  });
 
-  // The panel reads the tab in front in its own window.
-  const shop = await chrome.openTab('shop', CURRYS_URL, { pages: shopPages });
-  const panel = await chrome.openTab('side panel', `chrome-extension://${extensionId}/sidepanel.html`, { background: true, width: 380 });
-  await shop.activate();
-  await until('side panel to open', () => panel.eval(`!!document.querySelector('header')`), 20_000);
-
-  await check('extension: compares the open page with what the dashboard tracked', async () => {
+  await check('This page: compares the open page with what was added', async () => {
+    await shop.goto(CURRYS_URL);
+    await shop.activate();
+    await panel.click('tab', 'This page');
     await panel.shows([
       '£159.00', 'Seen on page', 'Overclockers UK is £19.50 cheaper than this page', '£139.50', '£149.99', 'Best other price',
       "That doesn't affect the Currys price above",
     ], { ms: PAGE_MS });
   });
-  await check('extension: refreshing inside 6 hours keeps the prices and asks no shop', async () => {
+  await check('This page: refreshing inside 6 hours keeps the prices and asks no shop', async () => {
     await panel.click('button', 'Refresh prices');
     await panel.shows(['Refresh prices', '£139.50', '£149.99'], { not: ['Checking now'], ms: PAGE_MS });
     equal(asked(), contacted, 'requests to shops');
   });
-  await check('extension: its dashboard link opens the same product', async () => {
-    const link = await panel.eval(`[...document.querySelectorAll('a')].find((a) => a.innerText === 'Open on the dashboard')?.href`);
-    equal(link, DASHBOARD + productPath, 'link');
-    await dash.goto(link);
-    await dash.shows([NAME, '£139.50', '£149.99'], { ms: PAGE_MS });
-  });
-  await check('dashboard: refreshing says the pages were kept as they were', async () => {
-    await dash.click('button', 'Refresh prices');
-    await dash.shows(['2 pages kept as they were', "Currys doesn't allow PricePilot, so we left it alone"], { ms: PAGE_MS });
-    equal(asked(), contacted, 'requests to shops');
-  });
-  await check('extension: a product added there appears on the dashboard, and the blocked shop is left alone', async () => {
+  await check('This page: a product added there appears under Compare, and the blocked shop is left alone', async () => {
     await shop.goto(CURRYS_OTHER_URL);
     await panel.shows(['Compare with other shops', '£75.00'], { ms: PAGE_MS });
     await panel.click('button', 'Compare with other shops');
     await panel.shows(['Nothing to compare yet', "Currys doesn't allow PricePilot"], { ms: PAGE_MS });
-    await dash.goto(`${DASHBOARD}/products`);
-    await dash.shows([NAME, 'Product from Currys, not read yet', "so there's no price to show"], { ms: PAGE_MS });
+    await panel.activate();
+    await panel.click('tab', 'Compare (2)');
+    await backToList();
+    await panel.shows([NAME, 'Product from Currys, not read yet', "so there's no price to show"], { ms: PAGE_MS });
     equal(asked(), contacted, 'requests to shops');
   });
   await check('another website cannot read the server', async () => {
@@ -215,20 +222,18 @@ try {
     equal(result, 'refused', 'request');
     await other.close();
   });
-  await check('without the server, both apps say how to start it', async () => {
+  await check('without the server, the panel says how to start it', async () => {
     await server.stop();
     server = null;
-    for (const tab of [dash, panel]) {
-      await tab.eval('location.reload()');
-      await tab.shows(["isn't running", 'npm.cmd run server'], { ms: PAGE_MS });
-    }
+    await panel.eval('location.reload()');
+    await panel.shows(["isn't running", 'npm.cmd run server'], { ms: PAGE_MS });
   });
   await check('after a restart the products and the block are remembered', async () => {
     await startServer();
-    await dash.goto(DASHBOARD + productPath);
-    await dash.shows([NAME, '£139.50', '£149.99', "Currys doesn't allow PricePilot"], { ms: PAGE_MS });
     await panel.click('button', 'Try again');
-    await panel.shows(["Currys doesn't allow PricePilot"], { not: ["isn't running"], ms: PAGE_MS });
+    await panel.shows([NAME], { not: ["isn't running"], ms: PAGE_MS });
+    await panel.click('button', NAME);
+    await panel.shows(['£139.50', '£149.99', "Currys doesn't allow PricePilot"], { ms: PAGE_MS });
     equal(asked(), contacted, 'requests to shops');
   });
   await check('each shop was asked only for robots.txt and then the page, with nothing after a "?"', () => {
@@ -254,5 +259,5 @@ try {
 // Whatever else passed: nothing may have been asked for that wasn't planned.
 if (shops.unexpected.length) fail('unexpected outside requests', shops.unexpected.join('\n        '));
 else console.log('  ok    nothing tried to reach the internet');
-console.log(failures ? `\n${failures} failed` : `\nThe real server, dashboard and extension work together (${Math.round((Date.now() - started) / 1000)} seconds)`);
+console.log(failures ? `\n${failures} failed` : `\nThe real server and extension work together (${Math.round((Date.now() - started) / 1000)} seconds)`);
 process.exit(failures ? 1 : 0);
