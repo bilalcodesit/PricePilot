@@ -75,6 +75,25 @@ describe('compareWithPage', () => {
     expect(others[0]).toMatchObject({ best: true, listing: { id: 'scan' } });
   });
 
+  it('ignores an older reading of this address that was for another product', () => {
+    const old = own({ latest: reading(6499, { identifiers: { gtin: '4548736132610' } }) });
+    const other = scan(1000, { identifiers: { gtin: '4548736132610' } });
+    const r = compareWithPage(page({ identifiers: { gtin: '8806094215038' } }), product([old, other]), NOW);
+    expect(r).toMatchObject({ verdict: null, others: [{ confirmed: false }] });
+  });
+
+  it('never compares the page with itself under an address that redirects to it', () => {
+    const moved = own({ url: `${new URL(kettle().url).origin}/old`, pageUrl: kettle().url, latest: reading(1000, { identifiers: MPN }) });
+    const r = compareWithPage(page(), product([moved]), NOW);
+    expect(r).toMatchObject({ own: { id: 'own' }, others: [], verdict: null });
+    expect(findTracked(kettle(), [product([moved])])).not.toBeNull();
+  });
+
+  it('never compares a price a later check cast doubt on', () => {
+    const problem = { kind: 'unreadable', reason: 'product_mismatch', at: '2026-12-22T11:30:00.000Z' } as const;
+    expect(verdict(page(), scan(1000, {}, { problem }))).toBeNull();
+  });
+
   it('never calls something out of stock the best price', () => {
     expect(verdict(page(), scan(1000, { availability: 'out_of_stock' }))).toBe("None of the other shops clearly says it's in stock.");
   });

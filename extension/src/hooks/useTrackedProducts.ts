@@ -4,6 +4,8 @@ import { messageOf } from '../services/errors';
 
 /** Shops are asked at most once every 10 seconds, so asking our own server more often gains nothing. */
 export const POLL_MS = 3000;
+/** A panel left open looks again this often, so a price that has gone out of date stops being compared. */
+const KEEP_CURRENT_MS = 10 * 60 * 1000;
 
 interface State {
   /** Null until the first answer. */
@@ -86,7 +88,10 @@ export function useTrackedProducts(client: LiveClient, watching: (products: Live
 
   // On opening, and on coming back: shops may have been added on the dashboard meanwhile.
   useEffect(() => {
-    if (visible) void load();
+    if (!visible) return;
+    void load();
+    const timer = setInterval(() => void load(), KEEP_CURRENT_MS);
+    return () => clearInterval(timer);
   }, [visible, load]);
 
   // A new state follows every answer, which is what sets up the next question.

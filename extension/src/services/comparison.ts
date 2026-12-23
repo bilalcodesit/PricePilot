@@ -1,9 +1,13 @@
 import {
   SCRAPED_RETAILERS,
-  STALE_AFTER_MS,
+  comparableGtin,
+  comparableMpn,
   confirmMatch,
   formatMoney,
   isBuyable,
+  isInDoubt,
+  isStaleReading,
+  newestPerPage,
   normaliseListingUrl,
   rankOffers,
   type DetectedProduct,
@@ -21,20 +25,31 @@ import {
 /** Pages don't tell us their delivery cost, so it stays unknown. */
 const asPage = (p: DetectedProduct): PageProduct => ({ ...p, deliveryCost: null });
 const sameAddress = (a: string, b: string) => normaliseListingUrl(a) === normaliseListingUrl(b);
+/** Is this listing the open page, under its own address or the one it redirects to? */
+const isPage = (l: LiveListingView, page: DetectedProduct) => [l.url, l.pageUrl].some((u) => !!u && sameAddress(u, page.url));
+
+/** The page now shows other codes than when the server read it, so that reading is of another product. */
+function hasChanged(page: PageProduct, read: PageProduct): boolean {
+  if (confirmMatch(page, read)) return false;
+  const [a, b] = [page.identifiers, read.identifiers];
+  return [
+    [comparableGtin(a.gtin), comparableGtin(b.gtin)],
+    [comparableMpn(a.mpn), comparableMpn(b.mpn)],
+    [a.retailerSku, b.retailerSku],
+  ].some(([x, y]) => x && y && x !== y);
+}
 
 export const canCompare = (page: DetectedProduct) => SCRAPED_RETAILERS.includes(page.retailer);
 
 /** The tracked product this page belongs to: by its address, or failing that by barcode or part number. */
 export function findTracked(page: DetectedProduct, products: readonly LiveProductView[]): LiveProductView | null {
   return (
-    products.find((p) => p.listings.some((l) => sameAddress(l.url, page.url))) ??
+    products.find((p) => p.listings.some((l) => isPage(l, page))) ??
     // A listing not confirmed as that product says nothing about it, even if it matches this page.
     products.find((p) => p.listings.some((l) => l.latest && l.match !== 'unconfirmed' && confirmMatch(asPage(page), l.latest))) ??
     null
   );
 }
-
-const isOld = (iso: string, now: number) => !(now - Date.parse(iso) <= STALE_AFTER_MS);
 
 export interface OtherShop {
   listing: LiveListingView;
@@ -55,12 +70,13 @@ export interface Comparison {
 }
 
 export function compareWithPage(page: DetectedProduct, view: LiveProductView, now = Date.now()): Comparison {
-  const own = view.listings.find((l) => sameAddress(l.url, page.url)) ?? null;
-  const others = view.listings.filter((l) => l !== own);
+  const mine = view.listings.filter((l) => isPage(l, page));
+  const own = newestPerPage(mine)[0] ?? null;
+  const others = view.listings.filter((l) => !mine.includes(l));
 
   // The server can only compare with pages it has read. When this shop blocks it,
   // the open page is what tells us whether the other shops sell the same thing.
-  const known: PageProduct[] = [asPage(page), ...(own?.latest ? [own.latest] : [])];
+  const known: PageProduct[] = [asPage(page), ...(own?.latest && !hasChanged(asPage(page), own.latest) ? [own.latest] : [])];
   const confirmed = new Set<string>();
   for (let before = -1; before !== confirmed.size; ) {
     before = confirmed.size;
@@ -73,8 +89,8 @@ export function compareWithPage(page: DetectedProduct, view: LiveProductView, no
 
   // This page's delivery cost is unknown, so everything is compared before delivery.
   const ranked = rankOffers(
-    others.flatMap((l) =>
-      l.latest && confirmed.has(l.id) && !isOld(l.latest.checkedAt, now)
+    newestPerPage(others).flatMap((l) =>
+      l.latest && confirmed.has(l.id) && !isStaleReading(l.latest.checkedAt, now) && !isInDoubt(l)
         ? [{
             id: l.id, productId: view.id, retailer: l.retailer, url: l.url, price: l.latest.price, deliveryCost: null,
             availability: l.latest.availability, source: l.latest.source, lastVerifiedAt: l.latest.checkedAt,
@@ -95,7 +111,7 @@ export function compareWithPage(page: DetectedProduct, view: LiveProductView, no
       .map((listing) => ({
         listing,
         confirmed: confirmed.has(listing.id),
-        stale: !!listing.latest && isOld(listing.latest.checkedAt, now),
+        stale: !!listing.latest && isStaleReading(listing.latest.checkedAt, now),
         best: listing.id === best?.id,
       })),
     verdict: verdict(page, ranked.length, best, now),
@@ -109,7 +125,7 @@ function verdict(
   now: number,
 ): string | null {
   if (compared === 0) return null;
-  if (isOld(page.observedAt, now)) return 'The price on this page was read more than a day ago. Reload the page to compare it.';
+  if (isStaleReading(page.observedAt, now)) return 'The price on this page was read more than a day ago. Reload the page to compare it.';
   if (!best) return "None of the other shops clearly says it's in stock.";
 
   const gap = page.price.amount - best.price.amount;

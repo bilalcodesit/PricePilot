@@ -82,6 +82,15 @@ describe('comparing the open page with other shops', () => {
     if (!/earlier price/.test(_n)) expect(text()).not.toMatch(/cheaper|Best other price/);
   });
 
+  it('stops comparing prices that go out of date while the panel is left open', async () => {
+    await open(tracking(own(), scan()));
+    expect(text()).toContain('Best other price');
+    await wait(24 * 60 * 60_000);
+    expect(text()).toContain('More than a day old, so not compared');
+    expect(text()).not.toContain('Best other price');
+    expect(text()).not.toContain('cheaper');
+  });
+
   it('says when there is nothing to compare yet', async () => {
     await open(tracking(own()));
     expect(text()).toContain('Nothing to compare yet');
