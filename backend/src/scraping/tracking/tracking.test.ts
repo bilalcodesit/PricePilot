@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ListingResult, PriceSource, ProductDataProvider } from '@pricepilot/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JsonFile } from '../../storage/jsonFile';
 import type { PageFetcher } from '../contract';
 import type { ScrapedOffer } from '../provider';
@@ -380,6 +380,11 @@ describe('the file', () => {
       '{"half":',
       '[]',
       edit((s) => (s.version = 2)),
+      edit((s) => (s.dailyChecks = 'yes')),
+      edit((s) => (s.dailyChecks = null)),
+      edit((s) => (s.products[0].target = 9999)),
+      edit((s) => (s.products[0].target = { amount: 0, setAt: iso(), reachedAt: null })),
+      edit((s) => (s.products[0].target = { amount: 9999, setAt: iso() })),
       edit((s) => (s.products[0].listings[0].latest.source = 'demo')),
       edit((s) => (s.products[0].listings[0].latest.price.amount = 0)),
       edit((s) => (s.products[0].listings[0].latest.deliveryCost = {})),
@@ -399,6 +404,231 @@ describe('the file', () => {
     }
     await writeFile(path(), JSON.stringify(good));
     expect(await start().list()).toHaveLength(1);
+  });
+});
+
+describe('target prices', () => {
+  /** Scan is read first and Overclockers after, each at the price given. */
+  async function twoShops(scan: number, ocuk: number) {
+    const set = (url: string, pounds: number) => answers.set(url, () => ok(url, pounds, { retailer: url === SCAN ? 'scan' : 'overclockers' }));
+    set(SCAN, scan);
+    set(OCUK, ocuk);
+    const { service, id, refresh } = await withProduct();
+    await service.addListing(id, OCUK);
+    await service.whenIdle();
+    return { service, id, refresh, set };
+  }
+
+  it('is reached once per drop, and again only after going back above', async () => {
+    const { service, id, refresh } = await withProduct();
+    expect((await service.setTarget(id, 9000)).target).toEqual({ amount: 9000, setAt: iso(), reachedAt: null });
+    const priced = (pounds: number) => {
+      clock += 7 * HOUR;
+      answers.set(SCAN, () => ok(SCAN, pounds));
+      return refresh();
+    };
+    const first = (await priced(90)).target!.reachedAt;
+    expect(first).toBe(iso());
+    expect((await priced(80)).target!.reachedAt).toBe(first);
+    expect((await priced(91)).target!.reachedAt).toBeNull();
+    expect((await priced(90)).target!.reachedAt).toBe(iso());
+    // Kept in the file, so a restart doesn't announce it again.
+    expect((await start().get(id)).target).toEqual((await service.get(id)).target);
+  });
+
+  it('counts a price that is already low enough, and leaves the same target as it was', async () => {
+    const { service, id } = await withProduct();
+    const { target } = await service.setTarget(id, 10_000);
+    expect(target).toEqual({ amount: 10_000, setAt: iso(), reachedAt: iso() });
+    clock += HOUR;
+    failWrites = true;
+    expect((await service.setTarget(id, 10_000)).target).toEqual(target);
+    failWrites = false;
+    expect((await service.setTarget(id, 9999)).target).toEqual({ amount: 9999, setAt: iso(), reachedAt: null });
+    expect((await service.setTarget(id, null)).target).toBeNull();
+    expect((await saved()).products[0].target).toBeNull();
+  });
+
+  it('refuses amounts that make no sense, and changes nothing', async () => {
+    const { service, id } = await withProduct();
+    for (const amount of [0, -1, 99.5, NaN, 5_000_001]) {
+      await expect(service.setTarget(id, amount)).rejects.toMatchObject({ code: 'invalid_request' });
+    }
+    await expect(service.setTarget('gone', 100)).rejects.toMatchObject({ code: 'not_found' });
+    expect((await service.get(id)).target).toBeNull();
+    failWrites = true;
+    await expect(service.setTarget(id, 100)).rejects.toMatchObject({ code: 'server_error' });
+    expect((await service.get(id)).target).toBeNull();
+  });
+
+  it('stays as it was when a check gives no price', async () => {
+    const { service, id, refresh } = await withProduct();
+    await service.setTarget(id, 10_000);
+    const before = (await service.get(id)).target;
+    clock += 25 * HOUR;
+    answers.set(SCAN, () => ({ status: 'failed', reason: 'network_error', checkedAt: iso() }));
+    expect(await refresh()).toMatchObject({ ranked: [], target: before });
+  });
+
+  it("isn't announced again because a dearer shop was read first the next day", async () => {
+    const { service, id, refresh, set } = await twoShops(110, 90);
+    const { target } = await service.setTarget(id, 9500);
+    expect(target!.reachedAt).toBe(iso());
+    clock += 25 * HOUR;
+    const release = hold(OCUK, () => ok(OCUK, 90, { retailer: 'overclockers' }));
+    await service.refresh(id);
+    await vi.waitFor(async () => expect((await service.get(id)).ranked.map((o) => o.retailer)).toEqual(['scan']));
+    expect((await service.get(id)).target).toEqual(target);
+    release();
+    await service.whenIdle();
+    expect((await service.get(id)).target).toEqual(target);
+    // Once the cheaper shop has really gone up, it is over.
+    clock += 25 * HOUR;
+    set(OCUK, 100);
+    expect((await refresh()).target!.reachedAt).toBeNull();
+  });
+
+  it('stops waiting for a low price nobody has confirmed for days', async () => {
+    const { service, id, refresh } = await twoShops(110, 90);
+    await service.setTarget(id, 9500);
+    answers.set(OCUK, () => ({ status: 'failed', reason: 'network_error', checkedAt: iso() }));
+    clock += 48 * HOUR;
+    expect((await refresh()).target!.reachedAt).not.toBeNull();
+    clock += 25 * HOUR;
+    expect((await refresh()).target!.reachedAt).toBeNull();
+  });
+
+  it('is looked at again when the shop that reached it is removed', async () => {
+    const { service, id } = await twoShops(110, 90);
+    const { listings } = await service.setTarget(id, 9500);
+    const left = await service.removeListing(id, listings[1]!.id);
+    expect(left!.target!.reachedAt).toBeNull();
+    expect((await saved()).products[0].target.reachedAt).toBeNull();
+  });
+});
+
+describe('daily checks', () => {
+  /** How many pages were asked for because they were due. */
+  async function due(service: ReturnType<typeof start>) {
+    const before = asked.length;
+    await service.checkDue();
+    await service.whenIdle();
+    return asked.length - before;
+  }
+  const at = (time: string) => void (clock = Date.parse(time));
+
+  it('checks each page once per UK day', async () => {
+    const { service } = await withProduct();
+    expect(await due(service)).toBe(0);
+    at('2026-12-22T23:59:00.000Z');
+    expect(await due(service)).toBe(0);
+    at('2026-12-23T00:01:00.000Z');
+    expect(await due(service)).toBe(1);
+    at('2026-12-23T23:00:00.000Z');
+    expect([await due(service), await due(start())]).toEqual([0, 0]);
+  });
+
+  it('waits at least 6 hours, even past midnight', async () => {
+    at('2026-12-22T22:00:00.000Z');
+    const { service } = await withProduct();
+    at('2026-12-23T03:59:59.000Z');
+    expect(await due(service)).toBe(0);
+    at('2026-12-23T04:00:00.000Z');
+    expect(await due(service)).toBe(1);
+  });
+
+  it('goes by the day in the UK, in summer and winter', async () => {
+    // The clocks went forward on 28 March 2027, so midnight that night was at 23:00 UTC.
+    at('2027-03-28T12:00:00.000Z');
+    const { service } = await withProduct();
+    at('2027-03-28T22:59:00.000Z');
+    expect(await due(service)).toBe(0);
+    at('2027-03-28T23:00:00.000Z');
+    expect(await due(service)).toBe(1);
+    // They go back on 31 October, so midnight is at 00:00 UTC again.
+    at('2027-10-31T12:00:00.000Z');
+    expect(await due(service)).toBe(1);
+    at('2027-10-31T23:30:00.000Z');
+    expect(await due(service)).toBe(0);
+    at('2027-11-01T00:00:00.000Z');
+    expect(await due(service)).toBe(1);
+  });
+
+  it('counts a failed check, and finishes one that was cut short', async () => {
+    const { service } = await withProduct();
+    at('2026-12-23T09:00:00.000Z');
+    answers.set(SCAN, () => ({ status: 'failed', reason: 'timeout', checkedAt: iso() }));
+    expect(await due(service)).toBe(1);
+    at('2026-12-23T20:00:00.000Z');
+    expect([await due(service), await due(start())]).toEqual([0, 0]);
+
+    hold(OCUK, () => ok(OCUK, 100)); // Closed before the answer came.
+    await service.add(OCUK);
+    const restarted = start();
+    answers.delete(OCUK);
+    expect(await due(restarted)).toBe(1);
+    expect((await restarted.list())[1]!.ranked).toHaveLength(1);
+  });
+
+  it('never asks a shop that refused, until the owner refreshes', async () => {
+    const other = 'https://www.scan.co.uk/products/other';
+    const { service, refresh } = await withProduct();
+    await service.add(other);
+    await service.add(OCUK);
+    await service.whenIdle();
+    clock += 24 * HOUR;
+    answers.set(SCAN, () => ({ status: 'blocked', until: new Date(clock + 24 * HOUR).toISOString() }));
+    await refresh();
+    answers.delete(SCAN);
+    // Its other page there is left alone too, long after the block ends. Another shop isn't affected.
+    clock += 72 * HOUR;
+    expect(await due(service)).toBe(1);
+    expect(asked.at(-1)).toBe(OCUK);
+
+    // Asked for by hand, and allowed again.
+    await refresh();
+    clock += 24 * HOUR;
+    expect(await due(service)).toBe(3);
+  });
+
+  it("never asks for a page the shop's rules forbid", async () => {
+    const { service, refresh } = await withProduct();
+    answers.set(SCAN, () => ({ status: 'failed', reason: 'robots_disallowed', checkedAt: iso() }));
+    await refresh();
+    clock += 72 * HOUR;
+    expect(await due(service)).toBe(0);
+  });
+
+  it('checks a reading from the future once, not over and over', async () => {
+    const { service } = await withProduct();
+    // The clock was a year ahead, and whatever is asked says so still.
+    const ahead = ok(SCAN, 100);
+    answers.set(SCAN, () => ahead);
+    clock -= 365 * 24 * HOUR;
+    expect([await due(service), await due(service)]).toEqual([1, 0]);
+  });
+
+  it('does nothing when switched off, and remembers that', async () => {
+    const { service } = await withProduct();
+    expect((await service.status()).dailyChecks).toBe(true);
+    expect((await service.setDailyChecks(false)).dailyChecks).toBe(false);
+    clock += 48 * HOUR;
+    const restarted = start();
+    expect((await restarted.status()).dailyChecks).toBe(false);
+    expect([await due(service), await due(restarted)]).toEqual([0, 0]);
+    await restarted.setDailyChecks(true);
+    expect(await due(restarted)).toBe(1);
+  });
+
+  it('opens a file saved before targets and daily checks existed', async () => {
+    await withProduct();
+    const old = await saved();
+    delete old.dailyChecks;
+    delete old.products[0].target;
+    await writeFile(path(), JSON.stringify(old));
+    const service = start();
+    expect(await service.list()).toMatchObject([{ target: null, ranked: [{ price: { amount: 10_000 } }] }]);
+    expect((await service.status()).dailyChecks).toBe(true);
   });
 });
 
