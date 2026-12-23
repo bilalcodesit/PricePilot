@@ -2,6 +2,7 @@ import {
   LiveError,
   STALE_AFTER_MS,
   rankOffers,
+  updateTarget,
   type LiveClient,
   type LiveListingView,
   type LiveProductView,
@@ -83,6 +84,7 @@ export function product(id: string, listings: LiveListingView[], extra: Partial<
     name: listings.find((l) => l.latest)?.latest?.title ?? null,
     brand: listings.find((l) => l.latest)?.latest?.brand ?? null,
     addedAt: hoursAgo(48),
+    target: null,
     listings,
     ranked,
     beforeDelivery,
@@ -99,6 +101,7 @@ export interface FakeLiveClient extends LiveClient {
   /** What the server knows. Change it to change the next answer. */
   products: LiveProductView[];
   shops: LiveStatus['shops'];
+  dailyChecks: boolean;
   /** When set, every request fails with it. */
   failure: LiveError | null;
 }
@@ -131,14 +134,26 @@ export function createFakeLiveClient(products: LiveProductView[] = [], overrides
       { retailer: 'scan', blockedUntil: null },
       { retailer: 'overclockers', blockedUntil: null },
     ],
+    dailyChecks: true,
     failure: null,
-    status: () => answer('status', () => ({ ok: true, shops: fake.shops })),
+    status: () => answer('status', () => ({ ok: true, dailyChecks: fake.dailyChecks, shops: fake.shops })),
     listProducts: () => answer('listProducts', () => fake.products),
     getProduct: (id) => answer(`getProduct ${id}`, () => find(id)),
     addProduct: (url) => answer(`addProduct ${url}`, () => put(product('new', [pageFor(url)]))),
     addListing: (id, url) => answer(`addListing ${id} ${url}`, () => put({ ...find(id), listings: [...find(id).listings, pageFor(url)] })),
     refreshProduct: (id) => answer(`refreshProduct ${id}`, () => put(recheck(find(id)))),
     refreshAll: () => answer('refreshAll', () => (fake.products = fake.products.map(recheck))),
+    setTarget: (id, amount) =>
+      answer(`setTarget ${id} ${amount}`, () => {
+        const p = find(id);
+        const target = amount === null ? null : { amount, setAt: hoursAgo(0), reachedAt: null };
+        return put({ ...p, target: updateTarget(target, p, new Date()) });
+      }),
+    setDailyChecks: (on) =>
+      answer(`setDailyChecks ${on}`, () => {
+        fake.dailyChecks = on;
+        return { ok: true, dailyChecks: on, shops: fake.shops };
+      }),
     removeProduct: (id) =>
       answer(`removeProduct ${id}`, () => {
         fake.products = fake.products.filter((p) => p.id !== id);

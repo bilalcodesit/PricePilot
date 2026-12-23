@@ -61,6 +61,8 @@ describe('starting and stopping', () => {
     const text = t.lines.join('\n');
     expect(text).toMatch(/http:\/\/127\.0\.0\.1:\d+/);
     expect(text).toContain('Ctrl+C');
+    expect(text).toContain('at most once a day');
+    expect(text).toContain('Settings');
     expect(text).toContain('Warning: Check this.');
     expect(t.exit).not.toHaveBeenCalled();
     t.stop();

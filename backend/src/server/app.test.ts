@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLiveClient, LiveError, type LiveClient, type LiveProductView } from '@pricepilot/shared';
@@ -165,6 +165,82 @@ it('contacts no shop for an address it turns down, or a page that may not use it
   expect(await code(clientFrom('https://www.scan.co.uk').addProduct(SCAN_URL))).toBe('forbidden');
   expect(await clientFrom(EXTENSION).listProducts()).toEqual([]);
   expect(shops.requests).toEqual([]);
+});
+
+/** The hourly timer, worked by hand. */
+function byHand() {
+  const timer = { tick: () => {}, ms: 0, stopped: false };
+  const repeat: PriceServerOptions['repeat'] = (work, ms) => {
+    Object.assign(timer, { tick: work, ms });
+    return () => void (timer.stopped = true);
+  };
+  return { timer, repeat };
+}
+
+it("does the day's check when started, and again past midnight if left open", async () => {
+  const client = clientFrom(EXTENSION);
+  const { id } = await client.addProduct(SCAN_URL);
+  await checked(id);
+  await client.setTarget(id, 13000);
+  await server.stop();
+
+  // The next morning.
+  clock += 21 * HOUR;
+  shops.pages[SCAN_URL] = html(scanPage('129.99'));
+  const { timer, repeat } = byHand();
+  await start({ repeat });
+  expect(timer.ms).toBe(HOUR);
+  const isRead = (pence: number) =>
+    vi.waitFor(async () => {
+      const view = await clientFrom(EXTENSION).getProduct(id);
+      expect(view.ranked[0]?.price.amount).toBe(pence);
+      return view;
+    }, WAIT_MS);
+  expect((await isRead(12999)).target).toMatchObject({ amount: 13000, reachedAt: expect.any(String) });
+  const visits = () => asked().filter((u) => u === SCAN_URL).length;
+  expect(visits()).toBe(2);
+
+  clock += HOUR;
+  timer.tick();
+  await clientFrom(EXTENSION).listProducts();
+  expect(visits()).toBe(2);
+
+  clock += 17 * HOUR;
+  shops.pages[SCAN_URL] = html(scanPage('135.00'));
+  timer.tick();
+  expect((await isRead(13500)).target!.reachedAt).toBeNull();
+  expect(visits()).toBe(3);
+
+  expect(timer.stopped).toBe(false);
+  await server.stop();
+  expect(timer.stopped).toBe(true);
+});
+
+it('contacts no shop at start-up when daily checks are off, or when the port is taken', async () => {
+  const { id } = await clientFrom(EXTENSION).addProduct(SCAN_URL);
+  await checked(id);
+  clock += 24 * HOUR;
+  const before = asked();
+  const { timer, repeat } = byHand();
+  const second = createPriceServer({ dataDir: dir, allowedOrigins: [], port: Number(new URL(url).port), fetch: shops.fetch, now: () => clock, repeat });
+  await expect(second.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+  expect(timer.ms).toBe(0);
+
+  expect((await clientFrom(EXTENSION).setDailyChecks(false)).dailyChecks).toBe(false);
+  await server.stop();
+  await start();
+  expect((await clientFrom(EXTENSION).status()).dailyChecks).toBe(false);
+  expect((await clientFrom(EXTENSION).getProduct(id)).listings[0]!.checking).toBe(false);
+  expect(asked()).toEqual(before);
+});
+
+it('says so in its window, and keeps running, when the daily check fails', async () => {
+  await server.stop();
+  await writeFile(join(dir, 'tracked.json'), '{"half":');
+  await start();
+  await vi.waitFor(() => expect(problems).toHaveLength(1), WAIT_MS);
+  expect(problems.splice(0)[0]).toContain("daily price check couldn't run");
+  await expect(clientFrom(EXTENSION).listProducts()).rejects.toMatchObject({ code: 'server_error' });
 });
 
 it('uses the readers it is given', async () => {

@@ -45,8 +45,8 @@
 | Page access: `www.currys.co.uk` | Read the product on the page being viewed | M3 ✅ |
 | Page access: `www.scan.co.uk`, `www.overclockers.co.uk` | Same | M5 ✅ |
 | Page access: each further retailer domain | Same, added with its adapter | Later |
-| `alarms` | Periodically check for alert events after the worker sleeps | M6 |
-| `notifications` | Price-drop alerts | M6 |
+| `alarms` | Ask the local price server every 5 minutes whether a target was reached | M6 ✅ |
+| `notifications` | Say when a price falls to the owner's target | M6 ✅ |
 
 Not requested: `tabs`, `<all_urls>`, `history`, `cookies`, `webRequest`.
 

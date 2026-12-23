@@ -39,7 +39,8 @@ export async function runServer(
   }
   if (warning) terminal.error(`Warning: ${warning}`);
   terminal.log(`PricePilot's server is running at ${url}. Only this laptop can reach it.`);
-  terminal.log('Leave this window open while you use live prices. No shop is contacted until you add or refresh a product.');
+  terminal.log('Leave this window open while you use live prices. While it is open, PricePilot checks each product at most once a day.');
+  terminal.log("You can switch those checks off in PricePilot's Settings. Closing this window stops them too.");
   terminal.log('To stop it, press Ctrl+C. If Windows asks "Terminate batch job", type Y and press Enter.');
 
   terminal.onStop(() => {

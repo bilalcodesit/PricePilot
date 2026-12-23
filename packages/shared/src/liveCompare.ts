@@ -1,9 +1,9 @@
 import { isValidGtin } from './detection';
 import { dailyLowest } from './history';
 import { STALE_AFTER_MS } from './live';
-import type { ListingMatch, LiveListingView, LiveProductView, PageProduct, TrackedListing, TrackedProduct } from './live';
+import type { ListingMatch, LiveListingView, LiveProductView, LiveTarget, PageProduct, TrackedListing, TrackedProduct } from './live';
 import { isBuyable, normaliseListingUrl, offerTotal, rankOffers } from './offers';
-import type { PriceObservation, RetailerListing } from './types';
+import type { MinorUnits, PriceObservation, RetailerListing } from './types';
 
 /** Shorter part numbers than this are too likely to be shared by unrelated products. */
 const MIN_MPN_LENGTH = 4;
@@ -101,6 +101,22 @@ export function newestPerPage<T extends TrackedListing>(listings: readonly T[]):
   return [...newest.values()];
 }
 
+/** The best price that can be bought right now, on whatever basis the offers are ranked. Null if there isn't one. */
+export function bestAmount(view: Pick<LiveProductView, 'ranked'>): MinorUnits | null {
+  return view.ranked.find((o) => o.isCheapest && isBuyable(o.availability))?.comparableAmount ?? null;
+}
+
+/**
+ * The target after looking at the latest prices. With no price to go on (all blocked,
+ * unread or out of date) nothing is known to have changed, so it stays as it was.
+ */
+export function updateTarget(target: LiveTarget | null, view: Pick<LiveProductView, 'ranked'>, now: Date): LiveTarget | null {
+  const best = bestAmount(view);
+  if (!target || best === null) return target;
+  if (best > target.amount) return target.reachedAt === null ? target : { ...target, reachedAt: null };
+  return target.reachedAt === null ? { ...target, reachedAt: now.toISOString() } : target;
+}
+
 /** Everything the screens show for a tracked product. */
 export function buildLiveView(
   product: TrackedProduct,
@@ -152,6 +168,7 @@ export function buildLiveView(
     name: reference?.title ?? null,
     brand: reference?.brand ?? null,
     addedAt: product.addedAt,
+    target: product.target,
     listings,
     ranked,
     beforeDelivery,

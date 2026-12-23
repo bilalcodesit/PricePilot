@@ -18,20 +18,23 @@ _The screenshots show a made-up test product and prices._
 
 - **Reads the product page you have open** at Currys, Scan or Overclockers UK: name, price and stock.
 - **Compares real prices** at Scan and Overclockers UK, from product pages you add.
-- **Keeps a price history** for each product, with a new point on each day you refresh.
-- **Saves products to a watchlist** with a target price, and shows when a saved price has reached it. It doesn't send notifications.
+- **Keeps a price history** for each product, with a new point on each day it's checked.
+- **Checks your products once a day** by itself, but only while the price server is open. You can switch this off.
+- **Tells you with a Chrome notification** when a product you're comparing falls to your target price.
+- **Saves products to a watchlist**, with the price you saw. Those prices aren't checked by themselves.
 - **Has a demo mode**, on by default, with clearly labelled sample prices. It also shows a [Deal Score](docs/DEAL_SCORE.md) that explains how good a price is.
 
 ## How it works
 
 1. **The extension** reads the open page in your browser and shows everything in Chrome's side panel.
-2. **A small server on your own computer** reads the other shops' pages when you ask. It isn't hosted online, and it answers only your copy of the extension.
+2. **A small server on your own computer** reads the other shops' pages when you ask, and once a day while it's open. Nothing runs once you close it. It isn't hosted online, and it answers only your copy of the extension.
 3. **Matching** decides whether two pages sell the same product. The barcode must match, or the brand and part number. Similar names aren't enough, and anything unconfirmed is never ranked.
 4. **Doubtful prices are left out.** Used items, bundles, "from" prices and conflicting prices are refused, with a reason.
 
 The server follows each shop's rules for automated tools, waits at least 10
 seconds between requests to a shop, reuses a page for 6 hours, and leaves a shop
-alone for at least a day if it refuses.
+alone for at least a day if it refuses. After that, it asks again only when you
+press Refresh.
 
 **Built with:** TypeScript, React, Tailwind CSS, Vite, Node.js, the Chrome
 Extensions API (Manifest V3) and Vitest, with over 1,200 automated tests.

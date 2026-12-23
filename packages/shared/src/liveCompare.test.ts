@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STALE_AFTER_MS, type PageProduct, type TrackedListing, type TrackedProduct } from './live';
-import { buildLiveView, confirmMatch } from './liveCompare';
+import { STALE_AFTER_MS, type LiveProductView, type PageProduct, type TrackedListing, type TrackedProduct } from './live';
+import { buildLiveView, confirmMatch, updateTarget } from './liveCompare';
 import type { Availability, PriceObservation, PriceSource, RetailerId } from './types';
 
 const NOW = new Date('2026-12-22T12:00:00.000Z');
@@ -39,7 +39,7 @@ function listing(
     ...rest,
   };
 }
-const tracked = (...listings: TrackedListing[]): TrackedProduct => ({ id: 'p1', addedAt: '2026-12-20T00:00:00.000Z', listings });
+const tracked = (...listings: TrackedListing[]): TrackedProduct => ({ id: 'p1', addedAt: '2026-12-20T00:00:00.000Z', target: null, listings });
 
 let nextObs = 0;
 const obs = (
@@ -397,6 +397,7 @@ describe('buildLiveView: edges', () => {
       name: null,
       brand: null,
       addedAt: '2026-12-20T00:00:00.000Z',
+      target: null,
       listings: [],
       ranked: [],
       beforeDelivery: false,
@@ -445,5 +446,30 @@ describe('prices that must not be ranked', () => {
   it('treats a reading from the future as stale, allowing for small clock changes', () => {
     expect(view(tracked(listing('a', { checkedAt: ago(-365 * 24 * HOUR) }))).listings[0]!.stale).toBe(true);
     expect(view(tracked(listing('a', { checkedAt: ago(-60_000) }))).listings[0]!.stale).toBe(false);
+  });
+});
+
+describe('updateTarget', () => {
+  const NOW = new Date('2026-12-23T09:00:00.000Z');
+  const EARLIER = '2026-12-22T09:00:00.000Z';
+  const waiting = { amount: 10000, setAt: EARLIER, reachedAt: null };
+  const reached = { ...waiting, reachedAt: EARLIER };
+  const offer = (comparableAmount: number, availability: 'in_stock' | 'out_of_stock' = 'in_stock') =>
+    ({ ranked: [{ comparableAmount, availability, isCheapest: availability === 'in_stock' }] }) as unknown as LiveProductView;
+
+  it('is reached at or below the target, once per drop', () => {
+    expect(updateTarget(waiting, offer(10001), NOW)).toBe(waiting);
+    expect(updateTarget(waiting, offer(10000), NOW)).toEqual({ ...waiting, reachedAt: NOW.toISOString() });
+    // Falling further isn't a new drop. Going back above is what allows another.
+    expect(updateTarget(reached, offer(9000), NOW)).toBe(reached);
+    expect(updateTarget(reached, offer(10001), NOW)).toEqual(waiting);
+  });
+
+  it('changes nothing without a price that can be bought', () => {
+    for (const view of [{ ranked: [] }, offer(5000, 'out_of_stock')]) {
+      expect(updateTarget(waiting, view, NOW)).toBe(waiting);
+      expect(updateTarget(reached, view, NOW)).toBe(reached);
+    }
+    expect(updateTarget(null, offer(1), NOW)).toBeNull();
   });
 });

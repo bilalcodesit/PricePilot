@@ -15,6 +15,7 @@ import {
   type LiveListingView,
   type LiveProductView,
   type LiveStatus,
+  type LiveTarget,
 } from './live';
 import { MAX_PLAUSIBLE_PRICE, MIN_PLAUSIBLE_PRICE } from './money';
 import { isBuyable, type OfferView } from './offers';
@@ -236,6 +237,14 @@ function normaliseOffer(
   };
 }
 
+function normaliseTarget(raw: unknown): LiveTarget | null {
+  if (!isObject(raw)) return null;
+  const { setAt, reachedAt } = raw;
+  const amount = price({ amount: raw.amount, currency: 'GBP' })?.amount;
+  if (amount === undefined || !isTimestamp(setAt) || (reachedAt !== null && !isTimestamp(reachedAt))) return null;
+  return { amount, setAt, reachedAt };
+}
+
 function normaliseHistoryPoint(raw: unknown): HistoryPoint | null {
   if (!isObject(raw) || !isDate(raw.date) || !Number.isSafeInteger(raw.price)) return null;
   const pence = raw.price as number;
@@ -259,20 +268,23 @@ export function normaliseLiveProduct(raw: unknown): LiveProductView | null {
   if (!ranked || !allDifferent(ranked.map((o) => o.id))) return null;
   if (ranked.filter((o) => o.isCheapest).length > 1) return null;
 
+  const target = raw.target === null ? null : normaliseTarget(raw.target);
+  if (target === null && raw.target !== null) return null;
+
   const history = list(raw.history, 0, MAX_HISTORY_POINTS, normaliseHistoryPoint);
   if (!history) return null;
 
-  return { id, name, brand, addedAt, listings, ranked, beforeDelivery, history };
+  return { id, name, brand, addedAt, target, listings, ranked, beforeDelivery, history };
 }
 
 export function normaliseLiveStatus(raw: unknown): LiveStatus | null {
-  if (!isObject(raw) || raw.ok !== true) return null;
+  if (!isObject(raw) || raw.ok !== true || typeof raw.dailyChecks !== 'boolean') return null;
   const shops = list(raw.shops, 0, SCRAPED_RETAILERS.length, (s): LiveStatus['shops'][number] | null => {
     if (!isObject(s) || !isShop(s.retailer)) return null;
     if (s.blockedUntil !== null && s.blockedUntil !== 'unknown' && !isTimestamp(s.blockedUntil)) return null;
     return { retailer: s.retailer, blockedUntil: s.blockedUntil };
   });
-  return shops && allDifferent(shops.map((s) => s.retailer)) ? { ok: true, shops } : null;
+  return shops && allDifferent(shops.map((s) => s.retailer)) ? { ok: true, dailyChecks: raw.dailyChecks, shops } : null;
 }
 
 function normaliseProductList(raw: unknown): LiveProductView[] | null {
@@ -311,7 +323,7 @@ export function createLiveClient(
 
   /** The status and parsed body. The body is undefined for 204, or when it isn't JSON. */
   async function exchange(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     body: object | undefined,
     signal: AbortSignal,
@@ -344,7 +356,7 @@ export function createLiveClient(
 
   /** `read` turns a good answer into a result, or null if it isn't what we asked for. */
   async function request<T>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     read: (status: number, body: unknown) => T | null,
     body?: object,
@@ -394,6 +406,12 @@ export function createLiveClient(
       return request('POST', `/api/products/${id}/refresh`, product(202, id), {});
     },
     refreshAll: () => request('POST', '/api/refresh', products(202), {}),
+    async setTarget(id, amount) {
+      requireId(id, NO_SUCH_PRODUCT);
+      return request('PUT', `/api/products/${id}/target`, product(200, id), { amount });
+    },
+    setDailyChecks: (on) =>
+      request('PUT', '/api/settings', (s, body) => (s === 200 ? normaliseLiveStatus(body) : null), { dailyChecks: on }),
     async removeProduct(id) {
       requireId(id, NO_SUCH_PRODUCT);
       await request('DELETE', `/api/products/${id}`, (s) => (s === 204 ? true : null));

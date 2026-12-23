@@ -13,8 +13,40 @@ _Last updated: 2026-12-23_
 | 3 | Chrome functionality (content scripts, first retailer extraction adapter) + visual redesign | ✅ Complete (checked on the real Currys site by the product owner) |
 | 4 | Backend (Supabase, migrations, auth, RLS, watchlist persistence) | ✅ Built. Accounts **switched off for now** (owner's decision, 2026-12-22): runs locally only |
 | 5 | Product intelligence (exact matching, comparing real prices, deal score) | ✅ Built. Real-price comparison is for personal use on one laptop. Deal score v1 was built in M2 and uses sample data only |
-| 6 | Price tracking (scheduled collection, alerts, notifications) | Not planned (owner's decision, 2026-12-23): PricePilot stays a personal project that runs only when used |
+| 6 | Price tracking (scheduled collection, alerts, notifications) | ✅ Built for one laptop. It only works while the price server is open (owner's decision, 2026-12-23) |
 | 7 | Final polish (bugs, security review, Chrome Web Store prep) | Security review done for live mode. Chrome Web Store prep not planned |
+
+## Milestone 6 — Watching prices (on this laptop)
+
+**PricePilot can now watch prices and tell you when one falls to your target.** It works only in live mode, and only while the price server is open. Nothing runs in the background once that window is closed.
+
+### Built
+- **A check once a day.** When the price server starts, it checks each product not yet checked that day. If it stays open past midnight, it does the next day's check too.
+- **Shops that refuse are left alone.** The daily check skips a shop that refused last time. Only pressing **Refresh prices** asks it again.
+- **Target prices under Compare.** Set, change or remove one, and see how far away the best price is.
+- **A Chrome notification** when the best price falls to your target. Clicking it opens the shop's page. You're told once per drop: again only if the price goes back above your target and falls again.
+- **Two switches in Settings**: one for the daily check and one for notifications.
+- **Two new Chrome permissions**, `notifications` and `alarms`. "Alarms" lets the extension ask the price server for news every 5 minutes.
+
+### Verified
+- **1,316 automated tests**, the type-check and the build pass, and so do **25 checks of the extension in real Chrome** and `npm run test:accounts`.
+- `npm run test:live` now covers the whole journey in real Chrome with **pretend shops** and a clock moved forward: set a target, start the server the next day, prices are checked without asking, the shop that refused is left alone, one notification appears and isn't repeated, and switching the daily check off stops it.
+- The new screens were looked at in Chrome at the side panel's real width.
+- Tests now run two files at a time. On the owner's laptop, four at a time ran short of memory, and tests then failed by running out of time.
+
+### Not proven yet
+- A daily check or a notification with a real shop, on the owner's own Chrome.
+
+### Limits
+- Chrome and the price server both need to be open. A drop that comes and goes while they're closed is missed.
+- A notification can take about 5 minutes to appear.
+- Targets reached while notifications are switched off aren't announced later. They still show under **Compare**.
+- If Windows or Chrome is set to hide notifications (such as Do not disturb), they won't be seen.
+
+### Try it
+1. Follow "Real prices" under Testing instructions, so a product is listed under **Compare**.
+2. Open it, choose **Set target**, and enter a price *above* its best price.
+3. A notification should appear within about 5 minutes. Click it, and the shop's page should open.
 
 ## Milestone 5 — Comparing real prices (on this laptop, for personal use)
 
@@ -28,7 +60,7 @@ _Last updated: 2026-12-23_
 - **Reads Scan and Overclockers pages**, built from real saved pages. A Currys reader exists too, but see the limits below.
 - **Refuses to guess**: used, refurbished and bundle pages, prices without VAT, "from" prices and conflicting prices are turned away with a reason.
 - **Leaves doubtful prices out of the ranking**: those over 24 hours old, and those a later check could no longer confirm.
-- **Price history** starts when you add a product, and gains a point on days you refresh.
+- **Price history** starts when you add a product, and gains a point on each day it's checked.
 - **Polite to shops, with no setting to turn it off**: follows each shop's rules for automated tools, waits at least 10 seconds between requests to a shop, reuses a page for 6 hours, and says it is PricePilot. If a shop refuses, it is left alone for at least 24 hours.
 - **Private**: only this laptop can reach the server, and it answers only your copy of the extension. Prices and history stay in the `data` folder.
 
@@ -58,15 +90,13 @@ As an extension only, later on 2026-12-23:
 - **Currys** refused PricePilot's automated visit on 2026-12-22. The extension can still read a Currys page you have open and compare it with other shops.
 - **Argos** can't be read. It also refused, and a reader needs a real product page saved from your browser.
 - **Amazon** is never read (owner's decision).
-- Prices are checked only when you press **Refresh prices**, never on a schedule.
+- Prices are checked when you press **Refresh prices**, and once a day by themselves while the price server is open.
 - Delivery costs aren't known for Scan or Overclockers, so prices are compared before delivery, and the app says so.
-- Products you compare in live mode can't yet be saved to the Watchlist or given a target price.
+- Products you compare in live mode can't yet be saved to the Watchlist. They have their own target price, under **Compare**.
 - You can track up to 50 products, with up to 8 shop pages each.
 
 ### Left to do
 - Try more real products, and refresh their prices on another day.
-
-PricePilot visits a shop only when asked. Checking on a schedule was considered and turned down.
 
 `feature/scraping` and `feature/extension-only` were merged into `master` on 2026-12-23.
 
@@ -152,7 +182,7 @@ PricePilot visits a shop only when asked. Checking on a schedule was considered 
 - The demo/live mode switch is a setting in `.env` (`VITE_PRICEPILOT_MODE`), not a button. After changing it, rebuild and reload the extension.
 - Live mode needs the price server running. It also needs the extension's ID in `.env`. Without the server, the side panel says how to start it and never falls back to sample data.
 - No product photos: category icons are used instead of hot-linking retailer images.
-- Price-alert notifications aren't sent. Milestone 6 would have added them. The "Target reached" status is shown in the UI.
+- A target price on a Watchlist product doesn't send a notification: that price is only updated when you open its page. Targets set under **Compare** do.
 
 ## Required external accounts
 | Service | Purpose | Needed by |

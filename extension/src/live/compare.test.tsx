@@ -471,3 +471,105 @@ describe('adding the page that is open', () => {
     expect(screen.queryByRole('button', { name: 'Add the open page' })).toBeNull();
   });
 });
+
+describe('a target price', () => {
+  const at = (pence: number, reachedAt: string | null = null) => ({ amount: pence, setAt: hoursAgo(30), reachedAt });
+  const open = async (listings: Parameters<typeof product>[1], target: ReturnType<typeof at> | null = null) => {
+    const shown = openPanel({ client: createFakeLiveClient([product('p1', listings, { target })]) });
+    await flush();
+    const row = screen.getByRole('listitem').textContent!;
+    fireEvent.click(within(screen.getByRole('listitem')).getByRole('button'));
+    await flush();
+    return { ...shown, row, card: await section('Target price') };
+  };
+  const NOTIFIES = 'PricePilot tells you with a Chrome notification';
+
+  it('is not set at first', async () => {
+    const { card, row } = await open([scan]);
+    expect(row).not.toContain('target');
+    expect(card.textContent).toContain("Set the price you're waiting for.");
+    expect(card.textContent).toContain(NOTIFIES);
+    expect(card.textContent).toContain('while Chrome and the price server are open');
+    expect(within(card).queryByRole('button', { name: 'Remove target' })).toBeNull();
+  });
+
+  it('says how far away the best price is', async () => {
+    const { card, row } = await open([scan, overclockers], at(38000));
+    expect(row).toContain('Your target: £380.00');
+    expect(row).not.toContain('reached');
+    expect(card.textContent).toContain('£380.00');
+    expect(card.textContent).toContain('The best price is £15.99 above it.');
+  });
+
+  it('says when it has been reached, since when and where', async () => {
+    const since = hoursAgo(1);
+    const { card, row } = await open([scan, overclockers], at(40000, since));
+    expect(row).toContain('Your target: £400.00 reached');
+    expect(card.textContent).toContain(`Reached since ${formatDayTime(since)}: £395.99 at Scan.`);
+  });
+
+  it('says so when prices are compared before delivery', async () => {
+    const unknown = listing('scan', { price: 39599, match: 'reference' });
+    expect((await open([unknown], at(38000))).card.textContent).toContain('£15.99 above it, before delivery.');
+    cleanup();
+    expect((await open([unknown], at(39599, hoursAgo(1)))).card.textContent).toContain('£395.99 at Scan, before delivery.');
+  });
+
+  it('never calls it reached without an up-to-date price', async () => {
+    const { card, row } = await open([listing('scan', { price: 39599, read: 30, match: 'reference' })], at(40000, hoursAgo(31)));
+    expect(row).toContain('Your target: £400.00');
+    expect(row).not.toContain('reached');
+    expect(card.textContent).toContain("There's no up-to-date price to compare with it. The price last fell to your target");
+  });
+
+  it('can be set, changed and removed from the keyboard, keeping the focus', async () => {
+    const { client, user, card } = await open([scan]);
+    await user.click(within(card).getByRole('button', { name: 'Set target' }));
+    const box = within(card).getByRole('textbox', { name: 'Target price for ACME Drive 2TB' });
+    expect(document.activeElement).toBe(box);
+    await user.type(box, 'cheap{Enter}');
+    expect(card.textContent).toContain('Enter a valid price');
+    expect(client.calls.some((c) => c.startsWith('setTarget'))).toBe(false);
+    await user.clear(box);
+    await user.type(box, '380{Enter}');
+    expect(client.calls).toContain('setTarget p1 38000');
+    expect((await within(card).findByRole('status')).textContent).toBe('Target saved.');
+    expect(document.activeElement?.textContent).toBe('Change target');
+    expect(card.textContent).toContain('£15.99 above it');
+
+    await user.keyboard('{Enter}');
+    expect(within(card).getByRole<HTMLInputElement>('textbox').value).toBe('380.00');
+    await user.keyboard('{Escape}');
+    expect(document.activeElement?.textContent).toBe('Change target');
+
+    await user.click(within(card).getByRole('button', { name: 'Remove target' }));
+    expect(client.calls).toContain('setTarget p1 null');
+    expect(within(card).getByRole('status').textContent).toBe('Target removed.');
+    expect(document.activeElement?.textContent).toBe('Set target');
+  });
+
+  it('keeps what was typed, and the old target, when saving fails', async () => {
+    const { client, user, card } = await open([scan], at(38000));
+    client.failure = new LiveError('server_error', 'It went wrong.');
+    await user.click(within(card).getByRole('button', { name: 'Change target' }));
+    const box = within(card).getByRole<HTMLInputElement>('textbox');
+    await user.clear(box);
+    await user.type(box, '350{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toContain('It went wrong.');
+    expect(box.value).toBe('350');
+    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(card).getByRole('button', { name: 'Remove target' }));
+    expect(card.textContent).toContain('£380.00');
+    expect(card.textContent).not.toContain('Target removed');
+  });
+
+  it("says it won't notify when that is switched off, and follows the setting", async () => {
+    await chromeFake.local.set({ notificationPrefs: { browser: false, email: false } });
+    const { card } = await open([scan], at(38000));
+    expect(card.textContent).toContain('Notifications are switched off in Settings');
+    expect(card.textContent).not.toContain(NOTIFIES);
+    await act(async () => { await chromeFake.local.set({ notificationPrefs: { browser: true, email: false } }); });
+    await flush();
+    expect(card.textContent).toContain(NOTIFIES);
+  });
+});

@@ -2,11 +2,11 @@ import type { UnreadableReason } from './detection';
 import type { HistoryPoint } from './history';
 import type { OfferView } from './offers';
 import type { ProviderOffer } from './providers';
-import type { Availability, Money, ProductIdentifiers, RetailerId } from './types';
+import type { Availability, MinorUnits, Money, ProductIdentifiers, RetailerId } from './types';
 
 /**
  * Real prices, read from shop pages by the local server (/backend). This file is
- * the contract between the server and the extension. Types only.
+ * the contract between the server and the extension. Types and fixed values only.
  */
 
 /** What one shop page says about its product. Where the page came from is the caller's to record. */
@@ -77,9 +77,20 @@ export interface TrackedListing {
   latest: (PageProduct & { source: 'scraped'; checkedAt: string }) | null;
   problem: ListingProblem | null;
 }
+/** The price the owner is waiting for. */
+export interface LiveTarget {
+  amount: MinorUnits;
+  setAt: string;
+  /**
+   * When a check last brought the best price down to the target. Null while it is above.
+   * It stays the same while the price stays there, so one value means one notification.
+   */
+  reachedAt: string | null;
+}
 export interface TrackedProduct {
   id: string;
   addedAt: string;
+  target: LiveTarget | null;
   /** In the order added. */
   listings: TrackedListing[];
 }
@@ -97,6 +108,7 @@ export interface LiveProductView {
   name: string | null;
   brand: string | null;
   addedAt: string;
+  target: LiveTarget | null;
   listings: LiveListingView[];
   /** Only confirmed, fresh prices that a later check hasn't cast doubt on, best first. */
   ranked: OfferView[];
@@ -122,13 +134,18 @@ export const MAX_TRACKED_PRODUCTS = 50;
  *   POST   /api/products/:id/listings  { url }        → 201 LiveProductView
  *   POST   /api/products/:id/refresh   {}             → 202 LiveProductView
  *   POST   /api/refresh                {}             → 202 { products: LiveProductView[] }
+ *   PUT    /api/products/:id/target    { amount }     → LiveProductView. Pence, or null to clear it
+ *   PUT    /api/settings               { dailyChecks } → LiveStatus
  *   DELETE /api/products/:id                          → 204
  *   DELETE /api/products/:id/listings/:listingId      → LiveProductView, or 204 if it was the last one
  *
  * Checks run in the background, because shops are asked at most once every 10
  * seconds. These calls return straight away with `checking: true`; ask again
- * until it is false. Adding a listing checks that one page. Nothing else is
- * ever checked without a refresh.
+ * until it is false. Adding a listing checks that one page.
+ *
+ * While it is running, and `dailyChecks` is on, the server also checks each page
+ * by itself, at most once per UK day. It never does so for a page whose shop
+ * refused last time: only a refresh asks again.
  *
  * Every request must carry LIVE_API_HEADER and come from an allowed origin.
  * Errors are { error: { code: LiveErrorCode, message } }, message in plain English.
@@ -140,6 +157,8 @@ export const LIVE_API_HEADER = { name: 'X-PricePilot', value: '1' } as const;
 
 export interface LiveStatus {
   ok: true;
+  /** Whether the server checks each page once a day by itself while it is running. */
+  dailyChecks: boolean;
   shops: { retailer: RetailerId; /** Null when not blocked. 'unknown' when our record of it can't be read. */ blockedUntil: string | 'unknown' | null }[];
 }
 export type LiveErrorCode =
@@ -171,6 +190,9 @@ export interface LiveClient {
   addListing(productId: string, url: string): Promise<LiveProductView>;
   refreshProduct(id: string): Promise<LiveProductView>;
   refreshAll(): Promise<LiveProductView[]>;
+  /** In pence. Null clears it. */
+  setTarget(productId: string, amount: MinorUnits | null): Promise<LiveProductView>;
+  setDailyChecks(on: boolean): Promise<LiveStatus>;
   removeProduct(id: string): Promise<void>;
   /** Null when that was the product's last listing, so the product has gone too. */
   removeListing(productId: string, listingId: string): Promise<LiveProductView | null>;

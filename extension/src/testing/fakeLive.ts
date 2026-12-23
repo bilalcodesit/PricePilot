@@ -14,5 +14,5 @@ export const listing = (id: string, retailer: RetailerId, over: Partial<LiveList
 });
 
 export const product = (listings: LiveListingView[], id = 'p1'): LiveProductView => ({
-  id, name: null, brand: null, addedAt: '2026-12-22T09:00:00.000Z', listings, ranked: [], beforeDelivery: false, history: [],
+  id, name: null, brand: null, addedAt: '2026-12-22T09:00:00.000Z', target: null, listings, ranked: [], beforeDelivery: false, history: [],
 });

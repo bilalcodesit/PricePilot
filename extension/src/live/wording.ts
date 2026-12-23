@@ -118,6 +118,22 @@ export function bestPrice(view: LiveProductView): BestPrice {
   };
 }
 
+/** Where the best price stands against the target. Null when there's no target. */
+export function targetText(view: LiveProductView, now: Date = new Date()): { reached: boolean; text: string } | null {
+  const { target } = view;
+  if (!target) return null;
+  const best = bestPrice(view);
+  if (!best.offer) {
+    const before = target.reachedAt ? ` The price last fell to your target ${formatDayTime(target.reachedAt, now)}.` : '';
+    return { reached: false, text: `There's no up-to-date price to compare with it.${before}` };
+  }
+  const basis = view.beforeDelivery ? ', before delivery' : '';
+  const gap = best.amount - target.amount;
+  if (gap > 0) return { reached: false, text: `The best price is ${formatMoney(gap)} above it${basis}.` };
+  const since = target.reachedAt ? ` since ${formatDayTime(target.reachedAt, now)}` : '';
+  return { reached: true, text: `Reached${since}: ${formatMoney(best.amount)} at ${best.offer.retailerName}${basis}.` };
+}
+
 /** The shop everything is compared with, when its page has never been read: then nothing can be confirmed. */
 export function unreadReference(view: LiveProductView): string | null {
   const reference = view.listings.find((l) => l.match === 'reference');

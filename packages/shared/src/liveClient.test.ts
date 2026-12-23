@@ -40,6 +40,7 @@ function view(): LiveProductView {
     name: 'Example SSD 2TB',
     brand: 'Example',
     addedAt: AT,
+    target: null,
     listings: [
       { ...base, id: 'l1', retailer: 'scan', url: SCAN, latest: latest(10000, 500), match: 'reference' },
       { ...base, id: 'l2', retailer: 'overclockers', url: OCUK, latest: latest(11000, 500), match: 'mpn' },
@@ -77,6 +78,16 @@ describe('normaliseLiveProduct', () => {
     ]) {
       const p = { ...fresh, listings: [{ ...fresh.listings[0], latest: null, problem }] };
       expect(normaliseLiveProduct(p)).toEqual(p);
+    }
+  });
+
+  it('accepts a target, reached or not, and refuses a bad one', () => {
+    for (const reachedAt of [null, AT]) {
+      const p = { ...view(), target: { amount: 9900, setAt: AT, reachedAt } };
+      expect(normaliseLiveProduct(p)).toEqual(p);
+    }
+    for (const bad of [undefined, 9900, {}, { amount: 0, setAt: AT, reachedAt: null }, { amount: 99.5, setAt: AT, reachedAt: null }, { amount: 9900, setAt: 'today', reachedAt: null }, { amount: 9900, setAt: AT }]) {
+      expect(normaliseLiveProduct(set('target', bad))).toBeNull();
     }
   });
 
@@ -178,15 +189,16 @@ describe('normaliseLiveProduct', () => {
 });
 
 it('checks the status reply', () => {
-  const good = { ok: true, shops: [{ retailer: 'argos', blockedUntil: AT }, { retailer: 'scan', blockedUntil: null }] };
+  const good = { ok: true, dailyChecks: true, shops: [{ retailer: 'argos', blockedUntil: AT }, { retailer: 'scan', blockedUntil: null }] };
   expect(normaliseLiveStatus(good)).toEqual(good);
   for (const bad of [
     null,
     { ...good, ok: false },
     { ok: true },
-    { ok: true, shops: [{ retailer: 'amazon_uk', blockedUntil: null }] },
-    { ok: true, shops: [{ retailer: 'scan' }] },
-    { ok: true, shops: [good.shops[1], good.shops[1]] },
+    { ok: true, shops: [] },
+    { ok: true, dailyChecks: true, shops: [{ retailer: 'amazon_uk', blockedUntil: null }] },
+    { ok: true, dailyChecks: true, shops: [{ retailer: 'scan' }] },
+    { ok: true, dailyChecks: true, shops: [good.shops[1], good.shops[1]] },
   ]) {
     expect(normaliseLiveStatus(bad)).toBeNull();
   }
@@ -207,13 +219,16 @@ const failure = (p: Promise<unknown>): Promise<LiveError> =>
 describe('createLiveClient', () => {
   const products = { products: [view()] };
   it.each<[string, (c: LiveClient) => Promise<unknown>, string, string, unknown, number, unknown, unknown]>([
-    ['status', (c) => c.status(), 'GET', '/api/status', undefined, 200, { ok: true, shops: [] }, { ok: true, shops: [] }],
+    ['status', (c) => c.status(), 'GET', '/api/status', undefined, 200, { ok: true, dailyChecks: true, shops: [] }, { ok: true, dailyChecks: true, shops: [] }],
     ['listProducts', (c) => c.listProducts(), 'GET', '/api/products', undefined, 200, products, [view()]],
     ['getProduct', (c) => c.getProduct('p1'), 'GET', '/api/products/p1', undefined, 200, view(), view()],
     ['addProduct', (c) => c.addProduct(SCAN), 'POST', '/api/products', { url: SCAN }, 201, view(), view()],
     ['addListing', (c) => c.addListing('p1', SCAN), 'POST', '/api/products/p1/listings', { url: SCAN }, 201, view(), view()],
     ['refreshProduct', (c) => c.refreshProduct('p1'), 'POST', '/api/products/p1/refresh', {}, 202, view(), view()],
     ['refreshAll', (c) => c.refreshAll(), 'POST', '/api/refresh', {}, 202, products, [view()]],
+    ['setTarget', (c) => c.setTarget('p1', 9999), 'PUT', '/api/products/p1/target', { amount: 9999 }, 200, view(), view()],
+    ['clearing a target', (c) => c.setTarget('p1', null), 'PUT', '/api/products/p1/target', { amount: null }, 200, view(), view()],
+    ['setDailyChecks', (c) => c.setDailyChecks(false), 'PUT', '/api/settings', { dailyChecks: false }, 200, { ok: true, dailyChecks: false, shops: [] }, { ok: true, dailyChecks: false, shops: [] }],
     ['removeListing', (c) => c.removeListing('p1', 'l3'), 'DELETE', '/api/products/p1/listings/l3', undefined, 200, view(), view()],
   ])('%s', async (_n, call, method, path, body, status, reply, result) => {
     const { client, fake } = clientFor(() => json(status, reply));
@@ -306,9 +321,9 @@ describe('createLiveClient', () => {
       const client = createLiveClient();
       vi.stubGlobal('fetch', async function (this: unknown) {
         if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
-        return json(200, { ok: true, shops: [] });
+        return json(200, { ok: true, dailyChecks: true, shops: [] });
       });
-      expect(await client.status()).toEqual({ ok: true, shops: [] });
+      expect(await client.status()).toEqual({ ok: true, dailyChecks: true, shops: [] });
     });
   });
 });
@@ -329,6 +344,6 @@ describe('loadProduct', () => {
 });
 
 it('accepts a shop whose record cannot be read', () => {
-  const status = { ok: true, shops: [{ retailer: 'scan', blockedUntil: 'unknown' }] };
+  const status = { ok: true, dailyChecks: true, shops: [{ retailer: 'scan', blockedUntil: 'unknown' }] };
   expect(normaliseLiveStatus(status)).toEqual(status);
 });

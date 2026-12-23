@@ -14,6 +14,7 @@ const view = (id = 'p1'): LiveProductView => ({
   name: null,
   brand: null,
   addedAt: '2026-12-22T12:00:00.000Z',
+  target: null,
   listings: [
     {
       id: 'l1',
@@ -33,13 +34,16 @@ const view = (id = 'p1'): LiveProductView => ({
 });
 
 const fakeService = () => ({
-  status: vi.fn<TrackingService['status']>(async () => ({ ok: true, shops: [{ retailer: 'argos', blockedUntil: null }] })),
+  status: vi.fn<TrackingService['status']>(async () => ({ ok: true, dailyChecks: true, shops: [{ retailer: 'argos', blockedUntil: null }] })),
   list: vi.fn<TrackingService['list']>(async () => [view()]),
   get: vi.fn<TrackingService['get']>(async (id) => view(id)),
   add: vi.fn<TrackingService['add']>(async () => view()),
   addListing: vi.fn<TrackingService['addListing']>(async (id) => view(id)),
   refresh: vi.fn<TrackingService['refresh']>(async (id) => view(id)),
   refreshAll: vi.fn<TrackingService['refreshAll']>(async () => [view()]),
+  setTarget: vi.fn<TrackingService['setTarget']>(async (id) => view(id)),
+  setDailyChecks: vi.fn<TrackingService['setDailyChecks']>(async (on) => ({ ok: true, dailyChecks: on, shops: [] })),
+  checkDue: vi.fn<TrackingService['checkDue']>(async () => {}),
   remove: vi.fn<TrackingService['remove']>(async () => {}),
   removeListing: vi.fn<TrackingService['removeListing']>(async () => null),
 });
@@ -122,8 +126,8 @@ describe('who may use it', () => {
     ['another extension', `chrome-extension://${'b'.repeat(32)}`],
     ['empty', ''],
   ])('refuses an Origin that is %s, and says nothing about who is allowed', async (_n, origin) => {
-    for (const method of ['GET', 'POST', 'DELETE', 'OPTIONS']) {
-      const r = await send({ method, headers: { Origin: origin }, ...(method === 'POST' ? { body: '{}' } : {}) });
+    for (const method of ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']) {
+      const r = await send({ method, headers: { Origin: origin }, ...(method === 'POST' || method === 'PUT' ? { body: '{}' } : {}) });
       expect(r.status).toBe(403);
       expect(r.headers['access-control-allow-origin']).toBeUndefined();
       expect(r.headers['access-control-allow-methods']).toBeUndefined();
@@ -173,7 +177,7 @@ describe('preflight', () => {
     expect(r.status).toBe(204);
     expect(r.headers).toMatchObject({
       'access-control-allow-origin': EXTENSION,
-      'access-control-allow-methods': 'GET, POST, DELETE',
+      'access-control-allow-methods': 'GET, POST, PUT, DELETE',
       'access-control-allow-headers': 'Content-Type, X-PricePilot',
       'access-control-max-age': '600',
       vary: 'Origin',
@@ -229,6 +233,21 @@ describe('what may be sent', () => {
     for (const path of ['/api/refresh', '/api/products/p1/refresh']) {
       for (const body of ['', '[]', '{"all":true}']) expect((await post(body, {}, path)).status).toBe(400);
     }
+    expect(untouched()).toBe(true);
+  });
+
+  it.each([
+    ['/api/products/p1/target', ['', '[]', '{}', '{"amount":"9999"}', '{"amount":99.5}', '{"amount":true}', '{"amount":1e30}', '{"amount":9999,"setAt":"now"}']],
+    ['/api/settings', ['', 'null', '{}', '{"dailyChecks":null}', '{"dailyChecks":"false"}', '{"dailyChecks":0}', '{"dailyChecks":true,"gapMs":0}']],
+  ])('refuses anything unexpected sent to %s', async (path, bodies) => {
+    for (const body of bodies) {
+      const r = await send({ method: 'PUT', path, body });
+      expect([r.status, r.error?.code], body).toEqual([400, 'invalid_request']);
+    }
+    const plain = await send({ method: 'PUT', path, body: '{}', headers: { 'Content-Type': 'text/plain' } });
+    expect(plain.status).toBe(415);
+    expect((await send({ method: 'PUT', path, body: 'a'.repeat(9000) })).status).toBe(413);
+    expect((await send({ method: 'PUT', path, body: '{}', headers: { 'X-PricePilot': undefined } })).status).toBe(403);
     expect(untouched()).toBe(true);
   });
 
@@ -291,6 +310,8 @@ describe('addresses', () => {
     ['PUT', '/api/products', 'GET, POST'],
     ['DELETE', '/api/products', 'GET, POST'],
     ['GET', '/api/refresh', 'POST'],
+    ['POST', '/api/settings', 'PUT'],
+    ['DELETE', '/api/products/p1/target', 'PUT'],
     ['POST', '/api/status', 'GET'],
     ['PATCH', '/api/products/p1', 'GET, DELETE'],
     ['GET', '/api/products/p1/listings/l1', 'DELETE'],
@@ -366,6 +387,11 @@ it('works with the real client, for every method', async () => {
   await client.refreshProduct('p2');
   expect(service.refresh).toHaveBeenCalledWith('p2');
   expect(await client.refreshAll()).toEqual([view()]);
+  expect(await client.setTarget('p2', 9999)).toEqual(view('p2'));
+  await client.setTarget('p2', null);
+  expect(service.setTarget.mock.calls).toEqual([['p2', 9999], ['p2', null]]);
+  expect(await client.setDailyChecks(false)).toMatchObject({ dailyChecks: false });
+  expect(service.setDailyChecks).toHaveBeenCalledExactlyOnceWith(false);
   await client.removeProduct('p2');
   expect(service.remove).toHaveBeenCalledWith('p2');
   expect(await client.removeListing('p2', 'l1')).toBeNull();

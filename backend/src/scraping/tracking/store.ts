@@ -22,6 +22,8 @@ export interface StoredProduct extends TrackedProduct {
 }
 export interface TrackingState {
   version: 1;
+  /** Whether each page is checked once a day while the server is running. */
+  dailyChecks: boolean;
   products: StoredProduct[];
   observations: PriceObservation[];
 }
@@ -84,10 +86,17 @@ const isListing = (v: unknown) =>
   (v.pageUrl === null || (isText(v.pageUrl) && shopFor(v.pageUrl) === v.retailer)) &&
   isIdentifiers(v.knownAs);
 
+const isTarget = (v: unknown) =>
+  isObject(v) &&
+  isPounds({ amount: v.amount, currency: 'GBP' }, MIN_PLAUSIBLE_PRICE) &&
+  isTime(v.setAt) &&
+  (v.reachedAt === null || isTime(v.reachedAt));
+
 const isProduct = (v: unknown) =>
   isObject(v) &&
   isText(v.id) &&
   isTime(v.addedAt) &&
+  (v.target === null || isTarget(v.target)) &&
   Array.isArray(v.listings) &&
   v.listings.length > 0 &&
   v.listings.every(isListing);
@@ -102,7 +111,8 @@ const isObservation = (v: unknown) =>
   isTime(v.observedAt);
 
 function isState(v: unknown): v is TrackingState {
-  if (!isObject(v) || v.version !== 1 || !Array.isArray(v.products) || !Array.isArray(v.observations)) return false;
+  if (!isObject(v) || v.version !== 1 || typeof v.dailyChecks !== 'boolean') return false;
+  if (!Array.isArray(v.products) || !Array.isArray(v.observations)) return false;
   if (!v.products.every(isProduct) || !v.observations.every(isObservation)) return false;
   const { products, observations } = v as unknown as TrackingState;
   const productIds = products.map((p) => p.id);
@@ -115,10 +125,24 @@ function isState(v: unknown): v is TrackingState {
   );
 }
 
+/** Files saved before targets and daily checks existed lack both. Only a missing field is filled in: a wrong one is damage. */
+function withNewerFields(v: unknown): unknown {
+  if (!isObject(v)) return v;
+  const { dailyChecks = true, products } = v;
+  return {
+    ...v,
+    dailyChecks,
+    products: Array.isArray(products)
+      ? products.map((p: unknown) => (isObject(p) && p.target === undefined ? { ...p, target: null } : p))
+      : products,
+  };
+}
+
 /** Empty only when there's no file yet. Throws if it's damaged: saved prices are never silently thrown away. */
 export async function loadState(file: JsonFile): Promise<TrackingState> {
-  const raw = await file.read();
-  if (raw === undefined) return { version: 1, products: [], observations: [] };
+  const saved = await file.read();
+  if (saved === undefined) return { version: 1, dailyChecks: true, products: [], observations: [] };
+  const raw = withNewerFields(saved);
   if (!isState(raw)) throw new Error(`${file.path} is damaged and can't be read. Move it aside to start afresh.`);
   return raw;
 }

@@ -98,7 +98,7 @@ export function SidePanel({ client }: { client: LiveClient }) {
         {tab === 'account' ? (
           <AccountPanel />
         ) : tab === 'settings' ? (
-          <SettingsPanel mode={dataMode} />
+          <SettingsPanel mode={dataMode} client={client} />
         ) : tab === 'compare' ? (
           <ComparePanel client={client} page={page} selected={selected} onSelect={setSelected} onCount={setCount} />
         ) : tab === 'watchlist' ? (

@@ -56,7 +56,7 @@ interface Reply {
   status: number;
   body?: unknown;
 }
-type Method = 'GET' | 'POST' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 interface Route {
   path: RegExp;
   methods: Partial<Record<Method, (ids: string[], body: unknown) => Promise<Reply>>>;
@@ -78,9 +78,25 @@ function urlFrom(body: unknown): string {
   return url.trim();
 }
 
+/** Pence, or null to clear it. The service decides which amounts make sense. */
+function amountFrom(body: unknown): number | null {
+  const { amount } = exactFields(body, ['amount']);
+  if (amount !== null && !Number.isSafeInteger(amount)) throw badRequest('Send the target price in pence, or null to clear it.');
+  return amount as number | null;
+}
+function dailyChecksFrom(body: unknown): boolean {
+  const { dailyChecks } = exactFields(body, ['dailyChecks']);
+  if (typeof dailyChecks !== 'boolean') throw badRequest('Send true or false.');
+  return dailyChecks;
+}
+
 function routesFor(service: TrackingService): Route[] {
   return [
     { path: /^\/api\/status$/, methods: { GET: async () => ({ status: 200, body: await service.status() }) } },
+    {
+      path: /^\/api\/settings$/,
+      methods: { PUT: async (_ids, body) => ({ status: 200, body: await service.setDailyChecks(dailyChecksFrom(body)) }) },
+    },
     {
       path: /^\/api\/products$/,
       methods: {
@@ -120,6 +136,12 @@ function routesFor(service: TrackingService): Route[] {
           exactFields(body, []);
           return { status: 202, body: await service.refresh(id!) };
         },
+      },
+    },
+    {
+      path: /^\/api\/products\/([^/]+)\/target$/,
+      methods: {
+        PUT: async ([id], body) => ({ status: 200, body: await service.setTarget(id!, amountFrom(body)) }),
       },
     },
     {
@@ -196,7 +218,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServer {
     res.setHeader('Access-Control-Allow-Origin', origin);
 
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
       res.setHeader('Access-Control-Allow-Headers', `Content-Type, ${LIVE_API_HEADER.name}`);
       res.setHeader('Access-Control-Max-Age', '600');
       if (req.headers['access-control-request-private-network'] === 'true') {
@@ -216,7 +238,7 @@ export function createHttpServer(options: HttpServerOptions): HttpServer {
         res.setHeader('Allow', Object.keys(methods).join(', '));
         throw badRequest("That isn't something PricePilot's local server can do.", 405);
       }
-      return handler(ids, req.method === 'POST' ? await readJson(req) : undefined);
+      return handler(ids, req.method === 'POST' || req.method === 'PUT' ? await readJson(req) : undefined);
     }
     throw new Refusal(404, 'not_found', "PricePilot's local server doesn't have that.");
   }

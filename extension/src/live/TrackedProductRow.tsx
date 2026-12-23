@@ -1,11 +1,12 @@
 import { formatMoney, type LiveProductView } from '@pricepilot/shared';
 import { AvailabilityBadge, DataSourceBadge } from '@pricepilot/ui';
-import { bestPrice, deliveryText, formatDayTime, joinNames, lastCheckNote, productName, shopNames } from './wording';
+import { bestPrice, deliveryText, formatDayTime, joinNames, lastCheckNote, productName, shopNames, targetText } from './wording';
 
 /** A tracked product in the list: its name, and its best confirmed price or why there isn't one. Use inside a <ul>. */
 export function TrackedProductRow({ view, onOpen }: { view: LiveProductView; onOpen: () => void }) {
   const best = bestPrice(view);
   const note = best.offer && lastCheckNote(view, best.offer);
+  const target = targetText(view);
   const checking = view.listings.some((l) => l.checking);
   return (
     <li className="px-4 py-3">
@@ -33,6 +34,12 @@ export function TrackedProductRow({ view, onOpen }: { view: LiveProductView; onO
         </>
       ) : (
         <p className="mt-1.5 text-sm">{best.reason}</p>
+      )}
+      {target && (
+        <p className="mt-1 text-xs">
+          Your target: {formatMoney(view.target!.amount)}
+          {target.reached && <strong className="font-semibold text-accent-700"> reached</strong>}
+        </p>
       )}
     </li>
   );

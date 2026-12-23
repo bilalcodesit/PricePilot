@@ -3,19 +3,27 @@ import { readerFor } from '@pricepilot/extraction';
 import {
   LiveError,
   MAX_LISTINGS_PER_PRODUCT,
+  MAX_PLAUSIBLE_PRICE,
   MAX_TRACKED_PRODUCTS,
+  MIN_PLAUSIBLE_PRICE,
   RETAILERS,
   SCRAPED_RETAILERS,
   buildLiveView,
   canonicalPageUrl,
   comparableGtin,
   comparableMpn,
+  isBuyable,
+  newestPerPage,
   normaliseListingUrl,
   referenceListing,
+  toUkDate,
+  updateTarget,
 } from '@pricepilot/shared';
 import type {
   ListingResult,
   LiveProductView,
+  LiveStatus,
+  LiveTarget,
   PageProduct,
   ProductDataProvider,
   ProductIdentifiers,
@@ -34,6 +42,45 @@ export interface LocalTrackingService extends TrackingService {
 
 const SAVE_FAILED =
   "PricePilot couldn't save to its data file, so recent changes may be lost. Check that your disk isn't full, then try again.";
+
+const HOUR = 60 * 60 * 1000;
+/** So a check late in the evening isn't followed by another just after midnight. */
+const MIN_DAILY_GAP_MS = 6 * HOUR;
+/** Clocks are corrected by small amounts all the time. */
+const CLOCK_SLACK_MS = 5 * 60 * 1000;
+/** How long a low price we can't currently confirm still counts as "maybe still there". */
+const RECENT_PRICE_MS = 3 * 24 * HOUR;
+
+/** When this page was last asked for, or null if never. A block doesn't record it, but blocked pages are left alone anyway. */
+function lastAttempt({ latest, problem }: StoredListing): number | null {
+  const times = [latest?.checkedAt, problem && problem.kind !== 'blocked' ? problem.at : null].flatMap((t) => (t ? [Date.parse(t)] : []));
+  return times.length > 0 ? Math.max(...times) : null;
+}
+
+/** Has this page gone long enough unasked for its once-a-day check? */
+function isDue(listing: StoredListing, now: number): boolean {
+  const last = lastAttempt(listing);
+  if (last === null) return true;
+  // From the future: the clock was wrong, so when it was really checked is unknown.
+  if (last > now + CLOCK_SLACK_MS) return true;
+  return now - last >= MIN_DAILY_GAP_MS && toUkDate(new Date(last).toISOString()) !== toUkDate(new Date(now).toISOString());
+}
+
+/** Did the shop say no to this page? Then only the owner may ask again. */
+const wasRefused = ({ problem }: StoredListing) =>
+  problem?.kind === 'blocked' || (problem?.kind === 'failed' && problem.reason === 'robots_disallowed');
+
+/** Shops whose last word was a refusal. A block covers every page there, until one is read again. */
+function refusingShops(listings: readonly StoredListing[]): Set<RetailerId> {
+  return new Set(
+    SCRAPED_RETAILERS.filter((shop) => {
+      const own = listings.filter((l) => l.retailer === shop);
+      const blocks = own.flatMap((l) => (l.problem?.kind === 'blocked' ? [Date.parse(l.problem.until)] : []));
+      // Nothing is read during a block, so a reading after its end means the shop allowed us back.
+      return blocks.length > 0 && !own.some((l) => l.latest && Date.parse(l.latest.checkedAt) >= Math.max(...blocks));
+    }),
+  );
+}
 
 /** Is this reading of a page about a different product from the one it showed before? */
 function isDifferentProduct(knownAs: ProductIdentifiers, before: PageProduct, after: PageProduct): boolean {
@@ -84,6 +131,8 @@ export function createTrackingService(options: {
   let unsaved = false;
   /** Listings waiting for, or in the middle of, a check. */
   const checking = new Set<string>();
+  /** The UK day each page was last put in line by `checkDue`, so whatever comes of it, that happens once a day. */
+  const triedOn = new Map<string, string | null>();
   /** One queue per shop, so a removed listing can be skipped before its turn. Shops don't wait for each other. */
   const queues = new Map<RetailerId, Promise<void>>();
 
@@ -133,6 +182,35 @@ export function createTrackingService(options: {
     return product;
   }
 
+  /**
+   * The state with one product's target brought up to date. Pages are checked one at a
+   * time, so another shop's low price may be waiting for its turn, or that shop may be
+   * offline. Until we know, a target that was reached stays reached: otherwise the same
+   * drop would be announced again every day.
+   */
+  function withTarget(s: TrackingState, productId: string): TrackingState {
+    const product = s.products.find((p) => p.id === productId);
+    if (!product?.target) return s;
+    const v = view(s, product);
+    const target = updateTarget(product.target, v, now());
+    if (target === product.target || (target!.reachedAt === null && mayStillBeReached(product.target, v))) return s;
+    return { ...s, products: s.products.map((p) => (p === product ? { ...p, target } : p)) };
+  }
+
+  function mayStillBeReached(target: LiveTarget, v: LiveProductView): boolean {
+    const ranked = new Set(v.ranked.map((o) => o.id));
+    const same = v.listings.filter((l) => l.match === 'reference' || l.match === 'gtin' || l.match === 'mpn');
+    return newestPerPage(same).some(
+      ({ id, latest, problem }) =>
+        latest &&
+        !ranked.has(id) &&
+        !(problem?.kind === 'failed' && problem.reason === 'not_found') &&
+        isBuyable(latest.availability) &&
+        latest.price.amount <= target.amount &&
+        now().getTime() - Date.parse(latest.checkedAt) <= RECENT_PRICE_MS,
+    );
+  }
+
   // ── Checks ───────────────────────────────────────────────────────────────
 
   const findListing = (s: TrackingState | null, id: string) =>
@@ -155,8 +233,9 @@ export function createTrackingService(options: {
       await exclusive(async () => {
         // Together, so nobody sees "finished" next to the old price.
         checking.delete(id);
-        const next = applyResult(state!, id, result);
-        if (!next) return;
+        const read = applyResult(state!, id, result);
+        if (!read) return;
+        const next = withTarget(read, read.products.find((p) => p.listings.some((l) => l.id === id))!.id);
         // The reading is kept even if saving fails. `current()` tries again, and tells whoever asks next.
         state = next;
         unsaved = true;
@@ -289,13 +368,15 @@ export function createTrackingService(options: {
 
   // ── Service ──────────────────────────────────────────────────────────────
 
+  async function status(dailyChecks: boolean): Promise<LiveStatus> {
+    const shops = await Promise.all(
+      SCRAPED_RETAILERS.map(async (retailer) => ({ retailer, blockedUntil: await fetcher.blockedUntil(retailer) })),
+    );
+    return { ok: true, dailyChecks, shops };
+  }
+
   return {
-    async status() {
-      const shops = await Promise.all(
-        SCRAPED_RETAILERS.map(async (retailer) => ({ retailer, blockedUntil: await fetcher.blockedUntil(retailer) })),
-      );
-      return { ok: true, shops };
-    },
+    status: async () => status((await exclusive(current)).dailyChecks),
 
     list: () =>
       exclusive(async () => {
@@ -319,7 +400,7 @@ export function createTrackingService(options: {
             `You can track up to ${MAX_TRACKED_PRODUCTS} products. Remove one to add another.`,
           );
         }
-        const product: StoredProduct = { id: newId(), addedAt: listing.addedAt, listings: [listing] };
+        const product: StoredProduct = { id: newId(), addedAt: listing.addedAt, target: null, listings: [listing] };
         const next = { ...s, products: [...s.products, product] };
         await save(next);
         enqueue(listing);
@@ -359,6 +440,43 @@ export function createTrackingService(options: {
         return s.products.map((p) => view(s, p));
       }),
 
+    setTarget: (productId, amount) =>
+      exclusive(async () => {
+        const s = await current();
+        const product = find(s, productId);
+        if (amount !== null && !(Number.isSafeInteger(amount) && amount >= MIN_PLAUSIBLE_PRICE && amount <= MAX_PLAUSIBLE_PRICE)) {
+          throw new LiveError('invalid_request', 'Enter a target price between £0.01 and £50,000.');
+        }
+        if (amount === (product.target?.amount ?? null)) return view(s, product);
+        const target = amount === null ? null : { amount, setAt: now().toISOString(), reachedAt: null };
+        // The price may be low enough already.
+        const next = withTarget({ ...s, products: s.products.map((p) => (p === product ? { ...p, target } : p)) }, productId);
+        await save(next);
+        return view(next, find(next, productId));
+      }),
+
+    async setDailyChecks(on) {
+      await exclusive(async () => {
+        const s = await current();
+        if (s.dailyChecks !== on) await save({ ...s, dailyChecks: on });
+      });
+      return status(on);
+    },
+
+    checkDue: () =>
+      exclusive(async () => {
+        const s = await current();
+        if (!s.dailyChecks) return;
+        const listings = s.products.flatMap((p) => p.listings);
+        const refusing = refusingShops(listings);
+        const today = toUkDate(now().toISOString());
+        for (const l of listings) {
+          if (wasRefused(l) || refusing.has(l.retailer) || triedOn.get(l.id) === today || !isDue(l, now().getTime())) continue;
+          triedOn.set(l.id, today);
+          enqueue(l);
+        }
+      }),
+
     remove: (productId) =>
       exclusive(async () => {
         const s = await current();
@@ -379,13 +497,14 @@ export function createTrackingService(options: {
           throw new LiveError('not_found', "That shop page isn't in this product. It may have been removed.");
         }
         const updated = { ...product, listings };
-        const next = {
+        const left = {
           ...s,
           products: s.products.flatMap((p) => (p !== product ? [p] : listings.length > 0 ? [updated] : [])),
           observations: s.observations.filter((o) => o.listingId !== listingId),
         };
+        const next = withTarget(left, productId);
         await save(next);
-        return listings.length > 0 ? view(next, updated) : null;
+        return listings.length > 0 ? view(next, find(next, productId)) : null;
       }),
 
     async whenIdle() {

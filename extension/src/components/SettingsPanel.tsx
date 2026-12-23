@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import type { DataMode } from '@pricepilot/shared';
+import type { DataMode, LiveClient } from '@pricepilot/shared';
 import { Button, Card, Notice, useAccount } from '@pricepilot/ui';
 import { SERVER_COMMAND, SUPPORTED_SHOPS } from '../live/wording';
 import { messageOf } from '../services/errors';
+import { LiveSwitches } from './LiveSwitches';
 
 const Code = ({ children }: { children: string }) => <code className="whitespace-nowrap font-semibold text-ink-strong">{children}</code>;
 const HEADING = 'text-base font-bold text-ink-strong';
 
 /** Removes everything saved in this browser. Only offered while nobody is signed in: it would take the account's copy too. */
-function ClearSaved() {
+function ClearSaved({ mode }: { mode: DataMode }) {
   const [confirming, setConfirming] = useState(false);
   const [cleared, setCleared] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,11 +27,13 @@ function ClearSaved() {
 
   return (
     <div className="mt-3">
-      {cleared && <Notice tone="success" className="mb-3">Your watchlist and targets have been removed.</Notice>}
+      {cleared && <Notice tone="success" className="mb-3">{mode === 'live' ? 'Your watchlist, its targets and your notification setting have been removed. Notifications are on again.' : 'Your watchlist and targets have been removed.'}</Notice>}
       {error && <Notice tone="danger" className="mb-3">{error}</Notice>}
       {confirming ? (
         <div role="group" aria-label="Clear saved data?" onKeyDown={(e) => e.key === 'Escape' && setConfirming(false)}>
-          <p className="text-sm text-ink-strong">Remove your watchlist and targets from this browser? This can't be undone.</p>
+          <p className="text-sm text-ink-strong">{mode === 'live'
+              ? "Remove your watchlist, its targets and your notification setting from this browser? This can't be undone."
+              : "Remove your watchlist and targets from this browser? This can't be undone."}</p>
           <div className="mt-2 flex gap-2">
             <Button variant="secondary" size="sm" autoFocus onClick={() => setConfirming(false)}>Keep it</Button>
             <Button variant="danger" size="sm" onClick={() => void clear()}>Yes, remove</Button>
@@ -43,8 +46,8 @@ function ClearSaved() {
   );
 }
 
-/** Opened from the header. What mode this is, and where things are kept. */
-export function SettingsPanel({ mode }: { mode: DataMode }) {
+/** Opened from the header. What mode this is, how prices are watched, and where things are kept. */
+export function SettingsPanel({ mode, client }: { mode: DataMode; client: LiveClient }) {
   const { state } = useAccount();
   return (
     <>
@@ -68,6 +71,8 @@ export function SettingsPanel({ mode }: { mode: DataMode }) {
         </p>
       </Card>
 
+      {mode === 'live' && <LiveSwitches client={client} />}
+
       <Card className="p-4">
         <h2 className={HEADING}>Your saved data</h2>
         {state.status === 'signed_in' ? (
@@ -77,12 +82,12 @@ export function SettingsPanel({ mode }: { mode: DataMode }) {
         ) : (
           <>
             <p className="mt-1 text-sm">Your watchlist and targets are kept in this browser.</p>
-            {state.status !== 'loading' && <ClearSaved />}
+            {state.status !== 'loading' && <ClearSaved mode={mode} />}
           </>
         )}
         {mode === 'live' && (
           <p className="mt-3 border-t border-line pt-3 text-sm">
-            Products you compare, and their price history, are kept by the price server in the project's <Code>data</Code> folder.
+            Products you compare, their targets and their price history, are kept by the price server in the project's <Code>data</Code> folder.
             Clearing this browser leaves them alone. Remove them one at a time under Compare.
           </p>
         )}

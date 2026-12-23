@@ -131,7 +131,7 @@ function DetectedCard({
             onClear={() => void run(() => watchlist.setTarget(id, null))}
           />
           <p className="mt-2 px-1 text-xs text-ink-muted">
-            We can't send notifications yet. Your watchlist shows when the price you last saw meets your target.
+            Targets on saved products don't send notifications. Your watchlist shows when the price you last saw meets this one.
           </p>
         </div>
       )}
