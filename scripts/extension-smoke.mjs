@@ -75,7 +75,7 @@ const priceServer = createServer(async (req, res) => {
   const [product] = price.products;
   if (req.method === 'GET' && req.url === '/api/products') return answer(200, { products: price.products });
   if (req.method === 'POST' && req.url === '/api/products') {
-    price.products = [{ id: 'p1', name: null, brand: null, addedAt: now(), ranked: [], beforeDelivery: false, history: [], listings: [listing('own', 'currys', JSON.parse(body).url, { match: 'reference', checking: true })] }];
+    price.products = [{ id: 'p1', name: null, brand: null, addedAt: now(), target: null, ranked: [], beforeDelivery: false, history: [], listings: [listing('own', 'currys', JSON.parse(body).url, { match: 'reference', checking: true })] }];
     return answer(201, price.products[0]);
   }
   if (product && req.method === 'POST' && req.url === '/api/products/p1/refresh') {
@@ -224,13 +224,12 @@ await check('sign-in code stays out of the background worker and shop pages', ()
   }
 });
 
-await check('only the side panel can reach the price server, with no extra permission', () => {
-  for (const file of ['background.js', 'content.js']) {
-    if (/4317|X-PricePilot/i.test(bundle(join(liveBuild, file)))) throw new Error(`${file} contains the price server's address`);
-  }
+await check('shop pages cannot reach the price server, and only the expected permissions are asked for', () => {
+  // The side panel and background worker ask it for prices. The script that runs inside shop pages must not.
+  if (/4317|X-PricePilot/i.test(bundle(join(liveBuild, 'content.js')))) throw new Error("content.js contains the price server's address");
   const m = JSON.parse(readFileSync(join(liveBuild, 'manifest.json'), 'utf8'));
   const asked = JSON.stringify([m.permissions, m.host_permissions, m.optional_permissions, m.optional_host_permissions]);
-  if (asked !== '[["storage","sidePanel"],null,null,null]') throw new Error(`permissions: ${asked}`);
+  if (asked !== '[["storage","sidePanel","notifications","alarms"],null,null,null]') throw new Error(`permissions: ${asked}`);
 });
 
 /** A tab where every address is answered by our stand-in pages, never the internet. */

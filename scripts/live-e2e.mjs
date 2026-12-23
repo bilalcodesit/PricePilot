@@ -94,14 +94,17 @@ const deadline = setTimeout(() => {
   void cleanUp().then(() => process.exit(1));
 }, TIME_LIMIT_MS);
 
-/** As `npm run server` does it, apart from where data is kept and who answers for the shops. */
-async function startServer() {
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** As `npm run server` does it, apart from where data is kept, who answers for the shops, and what day it is. */
+async function startServer(daysAhead = 0) {
   const { origins, warning } = allowedOrigins(readExtensionId(envFile));
   if (warning) throw new Error(warning);
   const next = createPriceServer({
     dataDir,
     allowedOrigins: origins,
     fetch: shops.fetch,
+    now: () => Date.now() + daysAhead * DAY_MS,
     warn: (m) => fail('price server warning', m),
     logError: (m) => fail('price server error', m),
   });
@@ -249,6 +252,56 @@ try {
   await check("no tracking codes, and no price seen in the browser, were saved by the server", () => {
     const saved = readFileSync(join(dataDir, 'tracked.json'), 'utf8');
     for (const s of ['utm_source', 'gclid', 'newsletter', 'cmpid', '15900', '7500']) if (saved.includes(s)) throw new Error(`found ${s}`);
+  });
+
+  // ── Watching prices ──
+  const checkTargetsNow = () => panel.eval(`chrome.alarms.create('check-targets', { when: Date.now() })`);
+  const shown = () => panel.eval(`chrome.notifications.getAll().then((all) => Object.keys(all))`);
+  const restart = async (daysAhead) => {
+    await server.stop();
+    server = null;
+    await startServer(daysAhead);
+  };
+  await check('a target price can be set, and says how far off it is', async () => {
+    await panel.click('button', 'Set target');
+    await panel.type(`Target price for ${NAME}`, '130');
+    await panel.click('button', 'Save');
+    await panel.shows(['Target saved', '£130.00', 'The best price is £9.50 above it'], { ms: PAGE_MS });
+    await checkTargetsNow();
+    await new Promise((r) => setTimeout(r, 3000));
+    equal(await shown(), [], 'notifications before the price falls');
+    equal(asked(), contacted, 'requests to shops');
+  });
+  await check('the next day, starting the server checks prices by itself, but not at the shop that refused', async () => {
+    shops.pages[OVERCLOCKERS_URL] = html(overclockersPage('125.00'));
+    await restart(1.1);
+    await until('both shops to be asked', () => asked().length >= contacted.length + 4, CHECK_MS);
+    equal(asked().slice(contacted.length).sort(), [SCAN_URL, OVERCLOCKERS_URL].flatMap((u) => [robotsOf(u), u]).sort(), 'requests the next day');
+    contacted = asked();
+    // Reopened on the same tab, as the panel remembers it.
+    await panel.eval('location.reload()');
+    await backToList();
+    await panel.shows(['£125.00', 'Your target: £130.00 reached'], { ms: PAGE_MS });
+  });
+  await check('one notification says the target was reached, and it is not repeated', async () => {
+    await checkTargetsNow();
+    const [id] = await until('a notification', async () => {
+      const ids = await shown();
+      return ids.length > 0 && ids;
+    }, PAGE_MS);
+    equal((await shown()).length, 1, 'notifications');
+    await panel.eval(`chrome.notifications.clear(${JSON.stringify(id)})`);
+    await checkTargetsNow();
+    await new Promise((r) => setTimeout(r, 3000));
+    equal(await shown(), [], 'notifications the second time');
+  });
+  await check('with daily checks switched off, another day passes and no shop is asked', async () => {
+    await panel.click('button', 'Settings');
+    await panel.click('switch', 'Check prices once a day');
+    await until('the switch to be off', () => panel.eval(`document.getElementById('daily-checks')?.getAttribute('aria-checked') === 'false'`), PAGE_MS);
+    await restart(2.2);
+    await new Promise((r) => setTimeout(r, 3000));
+    equal(asked(), contacted, 'requests to shops');
   });
 } catch (e) {
   fail(e.message);
