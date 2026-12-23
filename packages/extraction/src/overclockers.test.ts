@@ -98,6 +98,7 @@ describe('edited copies', () => {
     ['a refurbished condition', edit([OFFER, `${OFFER} "itemCondition": "https://schema.org/RefurbishedCondition",`]), 'product_mismatch'],
     ['an open-box name', edit([NAME, '"name": "Open Box Samsung 990 Pro 2TB']), 'product_mismatch'],
     ['a bundle in the heading', edit(['mb-0">Samsung 990', 'mb-0">Bundle Samsung 990']), 'product_mismatch'],
+    ['a buying panel for another version, as after choosing one', edit(['data-pid="HD-24R-SA"', 'data-pid="HD-24S-SA"']), 'product_mismatch'],
     ['a published price that is not the one shown', edit([PRICE, '"price": "333.29"']), 'ambiguous_price'],
     ['two current prices', edit([SHOWN, `${SHOWN} - £449.95`]), 'ambiguous_price'],
     ['a "from" price', edit([SALES, `From ${SALES}`]), 'ambiguous_price'],

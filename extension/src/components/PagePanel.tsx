@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react';
 import {
   DETECTABLE_RETAILERS,
@@ -172,20 +172,22 @@ export function PagePanel({
   if (detection?.status === 'unreadable') {
     return <Message title="We can't read this price">{WHY[detection.reason]}</Message>;
   }
-  const later = Object.values(RETAILERS).filter((r) => !DETECTABLE_RETAILERS.includes(r.id));
   return (
     <Message title="No product on this page">
       <p>
         Open a product at{' '}
-        {DETECTABLE_RETAILERS.map((id) => (
-          <RetailerLink key={id} href={RETAILERS[id].homepage} className="font-semibold text-ink-strong underline underline-offset-2">
-            {RETAILERS[id].name}
-          </RetailerLink>
+        {DETECTABLE_RETAILERS.map((id, i, all) => (
+          <Fragment key={id}>
+            {i > 0 && (i === all.length - 1 ? ' or ' : ', ')}
+            <RetailerLink href={RETAILERS[id].homepage} className="font-semibold text-ink-strong underline underline-offset-2">
+              {RETAILERS[id].name}
+            </RetailerLink>
+          </Fragment>
         ))}{' '}
         and its price will appear here.
       </p>
       <p className="mt-2 text-xs text-ink-muted">
-        Still to come: {new Intl.ListFormat('en-GB').format(later.map((r) => r.name))}.
+        Argos can't be read yet, and PricePilot doesn't read Amazon.
       </p>
     </Message>
   );

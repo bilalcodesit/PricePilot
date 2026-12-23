@@ -41,7 +41,7 @@ export type PageDetection =
   | { status: 'unreadable'; retailer: RetailerId; reason: UnreadableReason };
 
 /** Retailers whose product pages the extension can read today. */
-export const DETECTABLE_RETAILERS: readonly RetailerId[] = ['currys'];
+export const DETECTABLE_RETAILERS: readonly RetailerId[] = ['currys', 'scan', 'overclockers'];
 
 const REASONS: readonly string[] = ['no_product_data', 'product_mismatch', 'ambiguous_price', 'invalid_price'];
 const AVAILABILITIES: readonly string[] = ['in_stock', 'limited_stock', 'out_of_stock', 'preorder', 'unknown'];

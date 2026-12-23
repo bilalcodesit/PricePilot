@@ -64,7 +64,10 @@ export const overclockersReader: PageReader = {
     if (prices.some((p) => p.amount !== price.amount)) return fail('ambiguous_price');
 
     // The buying panel for this code. The page also shows finance examples and a basket total.
-    const panels = [...doc.querySelectorAll('.product-detail-cta-box')].filter((el) => el.getAttribute('data-pid')?.toUpperCase() === code);
+    const boxes = [...doc.querySelectorAll('.product-detail-cta-box[data-pid]')];
+    const panels = boxes.filter((el) => el.getAttribute('data-pid')!.toUpperCase() === code);
+    // In an open page, choosing another version can swap the panel while the address and published data stay as they were.
+    if (boxes.length > 0 && panels.length === 0) return fail('product_mismatch');
     const warning = priceWarning(panels.flatMap((el) => [...el.querySelectorAll('.js-prices-add-to-cart-actions')]).map((el) => el.textContent).join(' '));
     if (warning) return fail(warning);
     const areas = panels.flatMap((el) => [...el.querySelectorAll('.js-price')]).flatMap((el) => {

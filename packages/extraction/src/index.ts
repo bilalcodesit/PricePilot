@@ -5,7 +5,6 @@ import { scanReader } from './scan';
 import type { PageReader } from './types';
 
 export type { PageReader } from './types';
-/** On its own so the extension's content script doesn't carry the other shops' readers. */
 export { currysReader } from './currys';
 
 /**
