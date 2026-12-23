@@ -26,7 +26,7 @@ import {
 const asPage = (p: DetectedProduct): PageProduct => ({ ...p, deliveryCost: null });
 const sameAddress = (a: string, b: string) => normaliseListingUrl(a) === normaliseListingUrl(b);
 /** Is this listing the open page, under its own address or the one it redirects to? */
-const isPage = (l: LiveListingView, page: DetectedProduct) => [l.url, l.pageUrl].some((u) => !!u && sameAddress(u, page.url));
+export const isPage = (l: LiveListingView, page: DetectedProduct) => [l.url, l.pageUrl].some((u) => !!u && sameAddress(u, page.url));
 
 /** The page now shows other codes than when the server read it, so that reading is of another product. */
 function hasChanged(page: PageProduct, read: PageProduct): boolean {

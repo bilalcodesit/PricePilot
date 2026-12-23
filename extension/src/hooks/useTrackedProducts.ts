@@ -66,7 +66,7 @@ export function useTrackedProducts(client: LiveClient, watching: (products: Live
         const view = await ask();
         return (old) => put(old, view);
       } catch (e) {
-        // Added on the dashboard since we last looked: show it rather than complain.
+        // Added in another window since we last looked: show it rather than complain.
         if (!(e instanceof LiveError && e.code === 'already_added')) throw e;
         const products = await client.listProducts();
         return () => products;
@@ -86,7 +86,7 @@ export function useTrackedProducts(client: LiveClient, watching: (products: Live
     };
   }, []);
 
-  // On opening, and on coming back: shops may have been added on the dashboard meanwhile.
+  // On opening, and on coming back: shops may have been added in another window meanwhile.
   useEffect(() => {
     if (!visible) return;
     void load();

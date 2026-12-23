@@ -177,6 +177,82 @@ describe('watchlist tab', () => {
   });
 });
 
+describe('target prices on the watchlist', () => {
+  const at = (over = {}) => setup({ tab: 'watchlist', items: [saved({ targetPrice: 5000, alertActive: true, ...over })] });
+
+  it('sets, changes and removes one', async () => {
+    const { user, list } = at({ targetPrice: null, alertActive: false });
+    await user.click(await button(/^set target$/i));
+    await user.type(screen.getByLabelText(/target price for bosch/i), '55{Enter}');
+    expect(await screen.findByText(/target £55\.00/i)).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('Edit');
+    await user.click(await button(/^edit$/i));
+    const box = screen.getByLabelText(/target price for bosch/i);
+    await user.clear(box);
+    await user.type(box, 'abc{Enter}');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    await user.keyboard('{Escape}');
+    expect((await list())[0]).toMatchObject({ targetPrice: 5500, alertActive: true });
+    await user.click(await button(/^remove target$/i));
+    await button(/^set target$/i);
+    expect((await list())[0]).toMatchObject({ targetPrice: null, alertActive: false });
+  });
+
+  it('pauses and resumes one', async () => {
+    const { user, list } = at();
+    await user.click(await button(/^pause$/i));
+    expect(await screen.findByText(/target £50\.00 \(paused\)/i)).toBeTruthy();
+    expect((await list())[0]!.alertActive).toBe(false);
+    await user.click(await button(/^resume$/i));
+    await waitFor(async () => expect((await list())[0]!.alertActive).toBe(true));
+  });
+
+  it('keeps the form open when saving fails', async () => {
+    const { user, set } = at();
+    await user.click(await button(/^edit$/i));
+    set.mockRejectedValue(new Error('No connection.'));
+    await user.type(screen.getByLabelText(/target price for bosch/i), '{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toBe('No connection.');
+    expect(screen.getByLabelText(/target price for bosch/i)).toBeTruthy();
+  });
+
+  it('hides samples in live mode, says so, and keeps them', async () => {
+    vi.stubEnv('VITE_PRICEPILOT_MODE', 'live');
+    try {
+      const { list } = setup({ app: <SidePanel client={{ listProducts: async () => [] } as unknown as LiveClient} />, tab: 'watchlist', items: [saved(), SAMPLE] });
+      expect(await screen.findByText("1 sample product saved in demo mode isn't shown here.")).toBeTruthy();
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(document.body.textContent).not.toMatch(/sony/i);
+      expect(await list()).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('settings', () => {
+  it('explains the mode, and clears saved data only after asking', async () => {
+    await chromeFake.local.set({ watchlist: [saved()] });
+    const { user } = setup();
+    await user.click(await button(/^settings$/i));
+    expect(await screen.findByRole('heading', { name: 'Demo mode' })).toBeTruthy();
+    await user.click(await button(/^clear saved data$/i));
+    expect(document.activeElement?.textContent).toBe('Keep it');
+    await user.keyboard('{Escape}');
+    expect(chromeFake.local.data).toHaveProperty('watchlist');
+    await user.click(await button(/^clear saved data$/i));
+    await user.click(await button(/^yes, remove$/i));
+    expect(await screen.findByText(/have been removed/)).toBeTruthy();
+    expect(chromeFake.local.data).toEqual({});
+  });
+
+  it('does not offer to clear while signed in, as that would take the account copy too', async () => {
+    setup({ account: { status: 'signed_in', user: { id: 'u', email: 'a@example.com' }, recovering: false }, tab: 'settings' });
+    expect(await screen.findByText(/kept in your account/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /clear/i })).toBeNull();
+  });
+});
+
 describe('account', () => {
   it('shows nothing when accounts are unavailable, even if the account view was requested', async () => {
     setup({ tab: 'account', page: kettle() });
@@ -187,9 +263,7 @@ describe('account', () => {
   it('signs in and out', async () => {
     const { user, api } = setup({ account: { status: 'signed_out' } });
     await user.click(await button(/^sign in$/i));
-    const link = await screen.findByRole('link', { name: /create an account/i });
-    expect(link.getAttribute('href')).toBe('http://localhost:5173/account');
-    expect(link.getAttribute('target')).toBe('_blank');
+    expect(await screen.findByText(/no way to create an account or reset a password/i)).toBeTruthy();
     await user.type(screen.getByLabelText('Email'), 'a@example.com');
     await user.type(screen.getByLabelText('Password'), 'long-enough-1{Enter}');
     expect(await screen.findByText('a@example.com')).toBeTruthy();
@@ -207,9 +281,9 @@ describe('account', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Could not sign out.');
   });
 
-  it('sends password recovery to the dashboard', async () => {
+  it('says a new password cannot be chosen here, without a form', async () => {
     setup({ account: { ...signedIn, recovering: true }, tab: 'account' });
-    expect((await screen.findByRole('link', { name: /dashboard/i })).getAttribute('href')).toBe('http://localhost:5173/account');
+    expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeTruthy();
     expect(screen.queryByLabelText('Password')).toBeNull();
   });
 

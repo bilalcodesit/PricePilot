@@ -1,10 +1,10 @@
-import { useMemo, type ReactNode } from 'react';
-import { RETAILERS, formatMoney, formatRelativeTime, type DetectedProduct, type LiveClient, type LiveProductView } from '@pricepilot/shared';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { MAX_LISTINGS_PER_PRODUCT, RETAILERS, formatMoney, formatRelativeTime, type DetectedProduct, type LiveClient, type LiveProductView } from '@pricepilot/shared';
 import { AvailabilityBadge, Button, Card, DataSourceBadge, Notice, RetailerLink, Spinner } from '@pricepilot/ui';
 import { useTrackedProducts } from '../hooks/useTrackedProducts';
 import { canCompare, compareWithPage, findTracked, type OtherShop } from '../services/comparison';
-import { DASHBOARD_URL } from '../services/dashboard';
-import { problemText } from '../services/liveWording';
+import { ServerHelp } from '../live/ServerHelp';
+import { problemText } from '../live/wording';
 
 const LINK = 'font-semibold text-ink-strong underline underline-offset-2';
 
@@ -52,7 +52,21 @@ function ShopRow({ shop }: { shop: OtherShop }) {
   );
 }
 
-function Tracked({ page, view, busy, onRefresh }: { page: DetectedProduct; view: LiveProductView; busy: boolean; onRefresh: () => void }) {
+function Tracked({
+  page,
+  view,
+  busy,
+  onRefresh,
+  onAddPage,
+  onOpen,
+}: {
+  page: DetectedProduct;
+  view: LiveProductView;
+  busy: boolean;
+  onRefresh: () => void;
+  onAddPage: () => void;
+  onOpen: () => void;
+}) {
   const { own, others, verdict } = compareWithPage(page, view);
   const checking = view.listings.some((l) => l.checking);
   const shop = RETAILERS[page.retailer].name;
@@ -60,7 +74,7 @@ function Tracked({ page, view, busy, onRefresh }: { page: DetectedProduct; view:
     <>
       {verdict && <p className="mt-2 text-sm font-semibold text-ink-strong">{verdict}</p>}
       {others.length === 0 ? (
-        <p className="mt-1 text-sm">Nothing to compare yet. Add this product's page from another shop on the dashboard.</p>
+        <p className="mt-1 text-sm">Nothing to compare yet. Open this product at another shop to add that page, or paste its address under See details.</p>
       ) : (
         <ul className="mt-3 border-b border-line">
           {others.map((o) => <ShopRow key={o.listing.id} shop={o} />)}
@@ -72,10 +86,18 @@ function Tracked({ page, view, busy, onRefresh }: { page: DetectedProduct; view:
             {checking ? 'Checking…' : 'Refresh prices'}
           </Button>
         )}
-        <a href={`${DASHBOARD_URL}/products/${encodeURIComponent(view.id)}`} target="_blank" rel="noopener noreferrer" className={`text-sm ${LINK}`}>
-          Open on the dashboard
-        </a>
+        <button type="button" onClick={onOpen} className={`text-sm ${LINK}`}>
+          See details
+        </button>
       </div>
+      {!own && canCompare(page) && view.listings.length < MAX_LISTINGS_PER_PRODUCT && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="text-sm">You're already comparing this product, but not at {shop}.</p>
+          <Button size="sm" className="mt-2" disabled={busy} onClick={onAddPage}>
+            {busy ? 'Adding…' : `Add this ${shop} page`}
+          </Button>
+        </div>
+      )}
       {others.length > 0 && <p className="mt-3 text-xs text-ink-muted">Each page is read at most once every 6 hours.</p>}
       {own?.problem?.kind === 'blocked' && (
         <p className="mt-2 text-xs text-ink-muted">
@@ -87,25 +109,34 @@ function Tracked({ page, view, busy, onRefresh }: { page: DetectedProduct; view:
 }
 
 /** Live mode, side panel only: what other shops charge for the product on this page. */
-export function OtherShops({ page, client }: { page: DetectedProduct; client: LiveClient }) {
+export function OtherShops({
+  page,
+  client,
+  onOpen,
+  onCount,
+}: {
+  page: DetectedProduct;
+  client: LiveClient;
+  /** Show this product under Compare. */
+  onOpen: (id: string) => void;
+  onCount: (count: number) => void;
+}) {
   const { products, notRunning, error, busy, load, act } = useTrackedProducts(client, (list) => findTracked(page, list));
   const view = useMemo(() => products && findTracked(page, products), [page, products]);
+
+  const count = products?.length;
+  useEffect(() => {
+    if (count !== undefined) onCount(count);
+  }, [count, onCount]);
 
   let body: ReactNode;
   if (notRunning) {
     body = (
-      <>
-        <h2 className="text-base font-bold text-ink-strong">The price server isn't running</h2>
-        <p className="mt-1 text-sm">
-          To compare with other shops, open PowerShell in the PricePilot folder and run{' '}
-          <code className="whitespace-nowrap font-semibold text-ink-strong">npm.cmd run server</code>. The price on this page still works without it.
-        </p>
-        <Button size="sm" variant="secondary" className="mt-3" onClick={() => void load()}>Try again</Button>
-        <p className="mt-3 text-xs text-ink-muted">
-          Already running? Check that PRICEPILOT_EXTENSION_ID in the .env file is{' '}
-          <span className="break-all font-semibold">{chrome.runtime.id}</span>, then restart it.
-        </p>
-      </>
+      <ServerHelp
+        purpose="It's what compares this with other shops."
+        note="The price on this page still works without it."
+        action={<Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}
+      />
     );
   } else {
     body = (
@@ -115,14 +146,26 @@ export function OtherShops({ page, client }: { page: DetectedProduct; client: Li
           {view?.listings.some((l) => l.latest) && <DataSourceBadge source="scraped" />}
         </div>
         {view ? (
-          <Tracked page={page} view={view} busy={busy} onRefresh={() => void act(() => client.refreshProduct(view.id))} />
+          <Tracked
+            page={page}
+            view={view}
+            busy={busy}
+            onRefresh={() => void act(() => client.refreshProduct(view.id))}
+            onAddPage={() => void act(() => client.addListing(view.id, page.url))}
+            onOpen={() => onOpen(view.id)}
+          />
         ) : products ? (
           canCompare(page) ? (
             <>
-              <p className="mt-1 text-sm">PricePilot isn't comparing this product yet. Start here, then add its page from other shops on the dashboard.</p>
+              <p className="mt-1 text-sm">PricePilot isn't comparing this product yet. Start here, then open it at another shop and add that page too.</p>
               <Button fullWidth variant="secondary" className="mt-3" disabled={busy} onClick={() => void act(() => client.addProduct(page.url))}>
                 {busy ? 'Adding…' : 'Compare with other shops'}
               </Button>
+              {products.length > 0 && (
+                <p className="mt-3 text-xs text-ink-muted">
+                  Already comparing it from another shop? Open it under Compare and press “Add the open page” instead.
+                </p>
+              )}
             </>
           ) : (
             <p className="mt-1 text-sm">PricePilot can't compare products from this shop yet.</p>

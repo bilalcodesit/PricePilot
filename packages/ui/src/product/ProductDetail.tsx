@@ -4,7 +4,6 @@ import type { ProductView } from '@pricepilot/shared';
 import { Button } from '../components/Button';
 import { Notice } from '../components/Feedback';
 import { useWatchlist } from '../hooks/store';
-import { cn } from '../cn';
 import { ComparisonList } from './ComparisonList';
 import { DealScoreCard } from './DealScoreCard';
 import { PriceAlertForm } from './PriceAlertForm';
@@ -13,12 +12,10 @@ import { ProductSummary } from './ProductSummary';
 
 export interface ProductDetailProps {
   view: ProductView;
-  /** narrow = side panel (single column); wide = dashboard (two columns). */
-  layout?: 'narrow' | 'wide';
 }
 
 /** The complete product view: summary, deal score, comparison, history, alert. */
-export function ProductDetail({ view, layout = 'narrow' }: ProductDetailProps) {
+export function ProductDetail({ view }: ProductDetailProps) {
   const watchlist = useWatchlist();
   const item = watchlist.get(view.product.id);
   const [error, setError] = useState<string | null>(null);
@@ -68,27 +65,11 @@ export function ProductDetail({ view, layout = 'narrow' }: ProductDetailProps) {
   return (
     <div className="space-y-4">
       {error && <Notice tone="danger">{error}</Notice>}
-      {layout === 'narrow' ? (
-        <>
-          {summary}
-          {deal}
-          {comparison}
-          {history}
-          {alert}
-        </>
-      ) : (
-        <div className={cn('grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]')}>
-          <div className="min-w-0 space-y-4">
-            {summary}
-            {history}
-            {comparison}
-          </div>
-          <div className="space-y-4">
-            {deal}
-            {alert}
-          </div>
-        </div>
-      )}
+      {summary}
+      {deal}
+      {comparison}
+      {history}
+      {alert}
     </div>
   );
 }

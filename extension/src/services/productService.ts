@@ -1,6 +1,6 @@
 import { isValidProductId } from '@pricepilot/shared';
 
-// Product data access is shared with the dashboard — see
+// Product data access lives in
 // packages/shared/src/productSource.ts.
 export { getProduct, listBrowsableProducts, type ProductResult } from '@pricepilot/shared';
 

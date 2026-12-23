@@ -59,12 +59,11 @@ describe('comparing the open page with other shops', () => {
     expect(screen.getAllByText('Seen on page')).toHaveLength(1);
     expect(screen.getAllByText('Read from shop')).toHaveLength(1);
     expect(document.querySelectorAll('.bg-ticket')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Open on the dashboard' }).getAttribute('href')).toBe('http://localhost:5173/products/p1');
   });
 
   it('explains that this shop blocking the server does not affect the price on the page', async () => {
     await open(tracking(own(), scan()));
-    expect(text()).toMatch(/Currys doesn't allow PricePilot to read its pages\. We'll leave it alone until 23 Dec, \d\d:05\. That doesn't affect the Currys price above/);
+    expect(text()).toMatch(/Currys doesn't allow PricePilot to read its pages\. We won't try to get round that, and we'll leave it alone until 23 Dec, \d\d:05\. That doesn't affect the Currys price above/);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -106,7 +105,7 @@ describe('comparing the open page with other shops', () => {
     expect(text()).toContain('Nothing to compare yet');
   });
 
-  it('shows a product added on the dashboard in the meantime instead of an error', async () => {
+  it('shows a product added in another window in the meantime instead of an error', async () => {
     const listProducts = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([product([own(), scan()])]);
     await open({ listProducts, addProduct: async () => { throw new LiveError('already_added', 'Already added.'); } });
     await press('Compare with other shops');
@@ -132,6 +131,42 @@ describe('comparing the open page with other shops', () => {
     expect(listProducts).toHaveBeenCalledTimes(1);
     await press('Try again');
     expect(text()).toContain('£59.99');
+  });
+});
+
+describe('moving between the page and the comparison', () => {
+  it('opens the same product in full, inside the panel', async () => {
+    const view = product([own(), scan()]);
+    await open({ listProducts: async () => [view], getProduct: vi.fn(async () => view), status: async () => ({ ok: true, shops: [] }) });
+    await press('See details');
+    expect(screen.getByRole('tab', { name: 'Compare (1)' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'All products' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Compare (1)' }));
+    await wait();
+    expect(screen.getByRole('heading', { name: "Products you're comparing" })).toBeTruthy();
+  });
+
+  it('offers to add this page when only its codes match a product being compared', async () => {
+    const addListing = vi.fn(async () => product([scan({ match: 'reference' }), own()]));
+    await open({ ...tracking(scan({ match: 'reference' })), addListing });
+    expect(text()).toContain("You're already comparing this product, but not at Currys.");
+    expect(text()).toContain('Scan is £5.00 cheaper than this page');
+    await press('Add this Currys page');
+    expect(addListing.mock.calls).toEqual([['p1', kettle().url]]);
+    expect(screen.queryByRole('button', { name: 'Add this Currys page' })).toBeNull();
+  });
+
+  it('counts the products even when no product page is open', async () => {
+    const listProducts = vi.fn(async () => [product([own()]), product([scan()], 'p2')]);
+    await chromeFake.showPage(null);
+    render(
+      <AccountProvider account={createFakeAccount({ status: 'unavailable' })}>
+        <StoreProvider store={createMemoryStore({})}><SidePanel client={{ listProducts } as unknown as LiveClient} /></StoreProvider>
+      </AccountProvider>,
+    );
+    await wait(10);
+    expect(screen.getByRole('tab', { name: 'Compare (2)' })).toBeTruthy();
+    expect(listProducts).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -178,6 +213,13 @@ describe('who may use the server', () => {
     await open(never);
     expect(text()).toContain("aren't connected yet");
     expect(text()).not.toMatch(/Other shops|server/);
+  });
+  it('is not used by Compare in demo mode, even if that tab was asked for', async () => {
+    vi.stubEnv('VITE_PRICEPILOT_MODE', 'demo');
+    await chromeFake.session.set({ panelTab: 'compare' });
+    await open(never);
+    expect(screen.queryByRole('tab', { name: /compare/i })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'This page' }).getAttribute('aria-selected')).toBe('true');
   });
   it('is not used by the popup, which points to the side panel', async () => {
     await open(never, kettle(), <Popup />);

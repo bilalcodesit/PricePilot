@@ -18,6 +18,11 @@ export function installFakeChrome() {
         delete data[key];
         emit({ [key]: {} });
       },
+      clear: async () => {
+        const keys = Object.keys(data);
+        keys.forEach((key) => delete data[key]);
+        emit(Object.fromEntries(keys.map((key) => [key, {}])));
+      },
       setAccessLevel: async (_: { accessLevel: string }) => {},
     };
   };

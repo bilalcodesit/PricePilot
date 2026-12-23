@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-/** 'account' has no tab of its own: it opens from the link in the header. */
-export type PanelTab = 'page' | 'samples' | 'watchlist' | 'account';
-const TABS: readonly unknown[] = ['page', 'samples', 'watchlist', 'account'];
+/** 'account' and 'settings' have no tabs of their own: they open from the header. */
+export type PanelTab = 'page' | 'samples' | 'compare' | 'watchlist' | 'account' | 'settings';
+const TABS: readonly unknown[] = ['page', 'samples', 'compare', 'watchlist', 'account', 'settings'];
 const KEY = 'panelTab';
 const isTab = (v: unknown): v is PanelTab => TABS.includes(v);
 
