@@ -217,7 +217,10 @@ export function sameName(a: string, b: string): boolean {
  * carry the normal product's part number, so its price would be compared as if it were.
  */
 export function isNotPlainProduct(title: string): boolean {
-  return /\b(bundles?|refurb(ished)?|renewed|reconditioned|open[- ]?box|opened[- ]box|b[- ]?grade|ex[- ]?display|pre[- ]?owned|used|graded)\b/i.test(title);
+  return (
+    /\b(bundles?|twin[- ]?pack|refurb(ished)?|renewed|reconditioned|open(ed)?[- ]?box|[bcd][- ]?(grade|stock)|grade[- ]?[bcd]|graded|ex[- ]?(display|demo(nstration)?)|customer returns?|pre[- ]?owned|second[- ]?hand|used)\b/i.test(title) ||
+    /\b(cpu|processor)\s*(\+|&|and)\s*motherboard\b|\bmotherboard\s*(\+|&|and)\s*(cpu|processor)\b/i.test(title)
+  );
 }
 
 /** How the published price compares with the ones the shopper sees in `areas`: this product's own price elements. */
@@ -229,12 +232,12 @@ export function compareWithShown(doc: Document, price: Money, areas: readonly El
 
 /** Wording next to a price that means it isn't simply what the shopper pays. Null when there is none. */
 export function priceWarning(text: string): 'ambiguous_price' | 'invalid_price' | null {
-  if (/\b(ex|excl|excluding|exc|plus|\+)\.?\s*vat\b|\+\s*vat\b/i.test(text)) return 'invalid_price';
+  if (/\b(ex|excl|excluding|exc|plus|without)[\s.-]*vat\b|\+\s*vat\b|\bvat\s+(is\s+)?(not\s+included|excluded|extra)\b/i.test(text)) return 'invalid_price';
   return /\bfrom\b/i.test(text) ? 'ambiguous_price' : null;
 }
 
 /** Published stock is only believed when the wording by the buy button doesn't contradict it. */
 export function checkAvailability(published: Availability, wording: string): Availability {
   const buyable = published === 'in_stock' || published === 'limited_stock';
-  return buyable && /\b(pre-?\s?order|out of stock|sold out|back-?\s?order|discontinued)/i.test(wording) ? 'unknown' : published;
+  return buyable && /\b(pre-?\s?order|(out of|not in|awaiting) stock|sold out|back-?\s?order|discontinued|coming soon|(temporarily|currently) unavailable)/i.test(wording) ? 'unknown' : published;
 }

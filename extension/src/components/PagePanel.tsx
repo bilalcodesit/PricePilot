@@ -17,7 +17,7 @@ import { listBrowsableProducts } from '../services/productService';
 
 const WHY: Record<UnreadableReason, string> = {
   no_product_data: "This page doesn't include product details in a form we can read.",
-  product_mismatch: 'The details on this page seem to describe a different product. Reloading the page usually fixes this.',
+  product_mismatch: "The details on this page seem to be for a different product, or one that isn't new. If it is new, try reloading the page.",
   ambiguous_price: "There's more than one price for this product, and we won't guess which one is yours. Try picking an exact version.",
   invalid_price: "We couldn't find a clear price in pounds for this product.",
 };

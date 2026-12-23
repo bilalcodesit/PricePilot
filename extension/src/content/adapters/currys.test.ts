@@ -75,6 +75,17 @@ describe('extraction', () => {
     expect(price(run(page(node({ sku: '10888888', name: 'BOSE QuietComfort Ultra' }))))).toBe('product_mismatch');
   });
 
+  it('refuses another Currys code even when the names match', () => {
+    expect(price(run(page(node({ sku: '10999999' }))))).toBe('product_mismatch');
+  });
+
+  it.each([
+    ['a refurbished offer', node({ offers: offer({ itemCondition: 'https://schema.org/RefurbishedCondition' }) }), 'product_mismatch'],
+    ['a refurbished title', node({ name: `REFURBISHED ${NAME}` }), 'product_mismatch'],
+    ['a price without VAT', node({ offers: offer({ priceSpecification: { valueAddedTaxIncluded: false } }) }), 'invalid_price'],
+    ['only a lowest price', node({ offers: { '@type': 'AggregateOffer', lowPrice: 279, priceCurrency: 'GBP' } }), 'ambiguous_price'],
+  ])('refuses %s', (_n, data, reason) => expect(price(run(page(data)))).toBe(reason));
+
   it('is less confident when the page text does not show the same price', () => {
     for (const body of ['<h1>x</h1><p>£299.00</p>', '<p>£2790</p>', '<p>£279.50</p>', '<script>"£279.00"</script>']) {
       const d = run(page(node(), body));

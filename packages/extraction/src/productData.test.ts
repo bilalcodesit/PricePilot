@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { isNotPlainProduct, isUsedCondition, pageShowsPrice, pricesShownIn, readJsonLdProducts } from './productData';
+import { checkAvailability, isNotPlainProduct, isUsedCondition, pageShowsPrice, priceWarning, pricesShownIn, readJsonLdProducts } from './productData';
 
 const doc = (body: string) => new JSDOM(`<body>${body}</body>`).window.document;
 const shown = (body: string) => {
@@ -59,4 +59,22 @@ it('spots names that are not one new product', () => {
     expect(isNotPlainProduct(t), t).toBe(true);
   }
   expect(isNotPlainProduct('Samsung 990 PRO 2TB M.2 PCIe 4.0 NVMe SSD/Solid State Drive PC/PS5')).toBe(false);
+});
+
+describe('wording beside a product', () => {
+  it.each(['Ex-Demo', 'B-Stock', 'Grade B', 'Customer Return', 'Second Hand', 'Twin Pack', 'CPU + Motherboard'])(
+    'does not treat "%s" as one new product',
+    (t) => expect(isNotPlainProduct(`Acme ${t}`)).toBe(true),
+  );
+  it.each(['Acme B550 Motherboard', 'Acme CPU Cooler', 'Acme Demon 3', 'Acme Headphones + Case'])('accepts "%s"', (t) =>
+    expect(isNotPlainProduct(t)).toBe(false),
+  );
+  it.each(['£333.29 ex-VAT', '£333.29 excl-VAT', '£333.29 ex. VAT', 'VAT not included', '£10 + VAT'])('refuses "%s"', (t) =>
+    expect(priceWarning(t)).toBe('invalid_price'),
+  );
+  it.each(['£399.95 inc VAT', 'Price includes VAT'])('accepts "%s"', (t) => expect(priceWarning(t)).toBeNull());
+  it.each(['Coming soon', 'Awaiting stock', 'Not in stock', 'Temporarily unavailable'])('does not call "%s" in stock', (t) =>
+    expect(checkAvailability('in_stock', t)).toBe('unknown'),
+  );
+  it('believes stock the wording agrees with', () => expect(checkAvailability('in_stock', 'In stock')).toBe('in_stock'));
 });

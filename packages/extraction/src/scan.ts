@@ -20,7 +20,12 @@ const slugOf = (path: string) => PRODUCT_PATH.exec(path)?.[1]?.toLowerCase() ?? 
 const isItem = (el: Element, type: string) =>
   (el.getAttribute('itemtype') ?? '').split(/\s+/).some((t) => t.replace(/^https?:\/\/schema\.org\//, '') === type);
 
-const ownerOf = (el: Element) => el.parentElement?.closest('[itemscope]') ?? null;
+/** Walks up by hand: jsdom's `closest` takes seconds on a page with thousands of properties. */
+function ownerOf(el: Element): Element | null {
+  let owner = el.parentElement;
+  while (owner && !owner.hasAttribute('itemscope')) owner = owner.parentElement;
+  return owner;
+}
 
 /** Only this item's own properties: an item nested inside it, such as a related product, has its own. */
 const props = (item: Element, name: string) =>

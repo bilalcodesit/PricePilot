@@ -33,28 +33,55 @@ export interface ScrapingProvider extends ProductDataProvider {
 const PROVIDER_ID = 'shop-pages';
 
 /*
- * jsdom can't be interrupted, and gets much slower as pages nest deeper, so
- * extreme pages are turned away first. Measured: 1,000 deep takes up to 2
- * seconds and 5,000 deep far longer. Real shop pages were under 100 deep, with
- * about 6,000 tags.
+ * jsdom can't be interrupted, and the whole server waits for it, so extreme
+ * pages are turned away first. It gets much slower as pages nest deeper or hold
+ * more CSS: 1,000 deep, or 5 MB of CSS, takes over 15 seconds. The real shop pages
+ * we have were at most 23 deep, with 12,000 tags and hardly any CSS.
  */
 const MAX_HTML_LENGTH = 5_000_000;
-const MAX_DEPTH = 1_000;
-const MAX_TAGS = 100_000;
+const MAX_DEPTH = 60;
+/** Start and end tags together. */
+const MAX_TAGS = 30_000;
+const MAX_CSS_LENGTH = 500_000;
 
-/** Tags that never nest inside themselves: they have no end tag, or shops often leave it out. */
+/** Tags with no end tag, or that close by themselves when the next one starts. */
 const DOES_NOT_NEST =
-  /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|p|li|td|tr|th|dt|dd|option|tbody|thead|tfoot|path|circle|ellipse|line|polygon|polyline|rect|stop|use)$/;
+  /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|p|li|td|tr|th|dt|dd|option|tbody|thead|tfoot)$/;
+/** Drawing shapes only end with "/>" or an end tag. Without either, each one nests in the last. */
+const SHAPE = /^(path|circle|ellipse|line|polygon|polyline|rect|stop|use)$/;
+/** Ending one of these leaves anything opened inside it open. */
+const FORMATTING = /^(a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)$/;
 
 /** A rough count made without parsing, so it takes milliseconds whatever the page holds. */
 function isTooComplex(html: string): boolean {
-  let depth = 0;
+  const open: string[] = [];
   let tags = 0;
-  for (const [, slash, name] of html.matchAll(/<(\/?)([a-z][a-z0-9-]*)/gi)) {
-    if (++tags > MAX_TAGS * 2) return true;
-    if (DOES_NOT_NEST.test(name!.toLowerCase())) continue;
-    depth = slash ? Math.max(0, depth - 1) : depth + 1;
-    if (depth > MAX_DEPTH) return true;
+  let css = 0;
+  let cssEnd = 0;
+  for (const { 0: tag, 1: slash, 2: rawName, index } of html.matchAll(/<(\/?)([a-z][a-z0-9-]*)[^<>]*>?/gi)) {
+    if (++tags > MAX_TAGS) return true;
+    const name = rawName!.toLowerCase();
+    if (name === 'style' && !slash && index >= cssEnd) {
+      const end = /<\/style/gi;
+      end.lastIndex = index;
+      cssEnd = end.exec(html)?.index ?? html.length;
+      css += cssEnd - index;
+      if (css > MAX_CSS_LENGTH) return true;
+    }
+    if (DOES_NOT_NEST.test(name)) continue;
+    if (!slash) {
+      if (SHAPE.test(name) && tag.endsWith('/>')) continue;
+      open.push(name);
+      // A table's rows and cells aren't counted by themselves, so it stands for them too.
+      if (name === 'table') open.push('tbody', 'tr', 'td');
+      if (open.length > MAX_DEPTH) return true;
+      continue;
+    }
+    const at = open.lastIndexOf(name);
+    // Like a browser, ignore an end tag with nothing to end, or one that would reach outside its table.
+    if (at < 0 || (name !== 'table' && open.lastIndexOf('table') > at)) continue;
+    if (FORMATTING.test(name)) open.splice(at, 1);
+    else open.length = at;
   }
   return false;
 }
@@ -141,6 +168,9 @@ export function createScrapingProvider(options: {
       if (!reader?.isProductPage(new URL(page.finalUrl))) return unreadable('no_product_data');
       const reading = readPage(reader, page.html, page.finalUrl);
       product = reading.status === 'product' ? checkedProduct(reading.product) : reading.reason;
+      // We don't know where Currys shows its price, so its reader can't tell "not shown" from
+      // "shows a different one". A shopper can check the page they have open. Nobody checks this one.
+      if (shop === 'currys' && typeof product !== 'string' && product.confidence !== 'high') product = 'invalid_price';
     } catch {
       return unreadable('no_product_data');
     }

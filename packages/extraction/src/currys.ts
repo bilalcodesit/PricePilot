@@ -1,5 +1,13 @@
 import type { PageReading, UnreadableReason } from '@pricepilot/shared';
-import { cleanText, pageShowsPrice, readJsonLdProducts, readMetaProduct, sameName, type ProductData } from './productData';
+import {
+  cleanText,
+  isNotPlainProduct,
+  pageShowsPrice,
+  readJsonLdProducts,
+  readMetaProduct,
+  sameName,
+  type ProductData,
+} from './productData';
 import type { PageReader } from './types';
 
 /** /products/sony-wh1000xm5-wireless-headphones-black-10239123.html → 10239123 */
@@ -19,7 +27,9 @@ export const currysReader: PageReader = {
     // items, or still hold the previous product while a new one loads. Only
     // accept data tied to this page by its product code or its main heading.
     const heading = cleanText(doc, doc.querySelector('h1')?.textContent);
-    const belongsHere = (p: ProductData) => p.sku === code || (!!heading && sameName(p.title, heading));
+    // Another Currys code means another product, however alike the names: two sizes often share one.
+    const otherCode = (p: ProductData) => !!p.sku && p.sku !== code && /^\d{6,10}$/.test(p.sku);
+    const belongsHere = (p: ProductData) => !otherCode(p) && !!heading && sameName(p.title, heading);
 
     const published = readJsonLdProducts(doc);
     const meta = readMetaProduct(doc);
@@ -29,9 +39,14 @@ export const currysReader: PageReader = {
     const byCode = candidates.filter((p) => p.sku === code);
     const own = byCode.length > 0 ? byCode : candidates.filter(belongsHere);
     if (own.length === 0) return fail('product_mismatch');
+    if (own.some((p) => p.caveats.includes('not_new') || isNotPlainProduct(p.title)) || isNotPlainProduct(heading ?? '')) {
+      return fail('product_mismatch');
+    }
 
     const failed = own.find((p) => !p.price.ok);
     if (failed && !failed.price.ok) return fail(failed.price.reason);
+    if (own.some((p) => p.caveats.includes('ex_vat'))) return fail('invalid_price');
+    if (own.some((p) => p.caveats.includes('from_price'))) return fail('ambiguous_price');
     const prices = own.flatMap((p) => (p.price.ok ? [p.price.price] : []));
     if (new Set(prices.map((p) => p.amount)).size > 1) return fail('ambiguous_price');
 

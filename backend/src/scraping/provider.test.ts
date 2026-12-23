@@ -170,6 +170,12 @@ describe('createScrapingProvider', () => {
   it.each([
     ['nested very deeply', '<div>'.repeat(200_000)],
     ['made of too many tags', '<br>'.repeat(300_000)],
+    ['nested, with stray end tags to hide it', '<div></x>'.repeat(200)],
+    ['nested through formatting tags', '<b><div></b>'.repeat(200)],
+    ['nested tables, with end tags that do nothing inside them', '<div><table><tr><td></div>'.repeat(200)],
+    ['made of shapes that never end', `<svg>${'<path d="M0 0">'.repeat(200)}`],
+    ['mostly CSS', `<style>${'a{b:c}'.repeat(100_000)}</style>`],
+    ['full of CSS in many blocks', '<style>a{color:red}</style>'.repeat(10_000) + `<STYLE>${'a{b:c}'.repeat(80_000)}`],
     ['enormous', 'x'.repeat(5_000_001)],
   ])('turns away a page that is %s, without parsing it', async (_, html) => {
     const { provider, read } = setup({ page: { html } });
@@ -177,8 +183,26 @@ describe('createScrapingProvider', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['icons and formatting', '<div><svg><path d="M0 0"/><path d="M1 1"></path></svg><b>x</b><a href="/">y</a></div>'.repeat(2_000)],
+    ['tables', '<table><tr><td>Colour<td>Black</table>'.repeat(2_000)],
+    ['stray and missing end tags', '<div><span>x</div></section>'.repeat(3_000)],
+    ['some CSS of its own', `<style>${'.a{color:red}'.repeat(5_000)}</style>`],
+  ])('accepts an ordinary long page with %s', async (_, html) => {
+    const { provider } = setup({ page: { html } });
+    expect((await provider.fetchListing(URL_SCAN)).status).toBe('ok');
+  });
+
   it('accepts an ordinary long page that leaves out end tags', async () => {
     const { provider } = setup({ page: { html: `<ul>${'<li>x<p>y<br><img>'.repeat(3_000)}</ul>` } });
     expect((await provider.fetchListing(URL_SCAN)).status).toBe('ok');
   });
+});
+
+it('refuses a Currys price the page text does not confirm, as nobody is there to check it', async () => {
+  const url = 'https://www.currys.co.uk/products/a-drive-10239123.html';
+  const ask = async (confidence: string) =>
+    (await setup({ page: { finalUrl: url }, read: reading({ confidence }) }).provider.fetchListing(url)).status;
+  expect(await ask('medium')).toBe('unreadable');
+  expect(await ask('high')).toBe('ok');
 });
