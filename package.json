@@ -20,6 +20,7 @@
     "test": "node scripts/run.mjs vitest run",
     "test:watch": "node scripts/run.mjs vitest",
     "test:extension": "node scripts/extension-smoke.mjs",
+    "test:live": "tsx scripts/live-e2e.mjs",
     "check:supabase": "node scripts/check-supabase.mjs",
     "test:accounts": "node scripts/account-e2e.mjs",
     "icons": "node scripts/generate-icons.mjs",
@@ -27,7 +28,7 @@
     "server": "tsx backend/src/server/main.ts"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

@@ -3,7 +3,7 @@
  * does), and finds things on screen the way a person or screen reader would: by
  * their role and name.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,7 +23,11 @@ export async function until(what, fn, ms = 5000) {
   throw new Error(`Timed out: ${what} (last: ${String(last).replace(/\s+/g, ' ').slice(0, 600)})`);
 }
 
-export function startChrome(profile, { onBrowserError }) {
+/**
+ * `hosts` gives some addresses a home on this computer, such as { 'localhost:5173': '127.0.0.1:50123' }.
+ * `onRequest` is told every address each tab asks for, and whether `pages` had an answer for it.
+ */
+export function startChrome(profile, { onBrowserError, hosts = {}, onRequest }) {
   const chrome = [
     process.env.CHROME_PATH,
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -39,7 +43,7 @@ export function startChrome(profile, { onBrowserError }) {
       '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
       '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
       // No internet: every name except this computer's own address fails to resolve.
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      `--host-resolver-rules=${Object.entries(hosts).map(([from, to]) => `MAP ${from} ${to}, `).join('')}MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`,
       `--user-data-dir=${profile}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
   );
@@ -53,6 +57,12 @@ export function startChrome(profile, { onBrowserError }) {
     for (const { fail, method } of pending.values()) fail(new Error(`${method}: Chrome closed`));
     pending.clear();
   });
+  /** On Windows, ending Chrome alone can leave its helper processes running, holding its files open. */
+  function kill() {
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+    proc.kill();
+  }
   proc.stdio[3].on('error', () => {}); // Chrome closed first
   proc.stdio[4].setEncoding('utf8').on('data', (chunk) => {
     buffer += chunk;
@@ -90,6 +100,7 @@ export function startChrome(profile, { onBrowserError }) {
       if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
         onBrowserError(name, m.params.args.map((a) => a.description ?? a.value).join(' '));
       }
+      if (m.method === 'Network.requestWillBeSent') onRequest?.(name, m.params.request.url, !!pages?.[m.params.request.url]);
       if (m.method === 'Fetch.requestPaused') {
         const { request, requestId } = m.params;
         const body = pages[request.url];
@@ -161,6 +172,7 @@ export function startChrome(profile, { onBrowserError }) {
     };
 
     await Promise.all([page('Page.enable'), page('Runtime.enable'), page('DOM.enable'), page('Accessibility.enable')]);
+    if (onRequest) await page('Network.enable');
     await page('Emulation.setFocusEmulationEnabled', { enabled: true });
     await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     if (pages) await page('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
@@ -174,8 +186,9 @@ export function startChrome(profile, { onBrowserError }) {
     async close() {
       await Promise.race([send('Browser.close').catch(() => {}), sleep(2000)]);
       await Promise.race([exited, sleep(3000)]);
-      proc.kill();
+      kill();
+      await Promise.race([exited, sleep(3000)]); // until then its folder can't be removed
     },
-    kill: () => proc.kill(),
+    kill,
   };
 }

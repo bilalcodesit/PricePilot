@@ -49,14 +49,14 @@ export function assertOnlyStandIn(name, dir, supabaseUrl, forbidden = realSettin
   if (forbidden.some((v) => code.includes(v))) throw new Error(`REFUSING TO RUN: the ${name} build contains a setting from .env.`);
 }
 
-/** Build both apps into `temp`. Never touches extension/dist or dashboard/dist. */
-export async function buildApps(temp, { supabaseUrl, publicKey, dashboardUrl }, running) {
+/** Build both apps into `temp`. Never touches extension/dist or dashboard/dist. Empty Supabase settings leave accounts out. */
+export async function buildApps(temp, { supabaseUrl, publicKey, dashboardUrl, mode = 'demo' }, running) {
   const env = {
     // Values set here win over any .env file.
     VITE_SUPABASE_URL: supabaseUrl,
     VITE_SUPABASE_ANON_KEY: publicKey,
     VITE_DASHBOARD_URL: dashboardUrl,
-    VITE_PRICEPILOT_MODE: 'demo',
+    VITE_PRICEPILOT_MODE: mode,
     NODE_ENV: 'production',
   };
   const [extension, content, dashboard] = ['extension', 'content', 'dashboard'].map((d) => join(temp, d));
