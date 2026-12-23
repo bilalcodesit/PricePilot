@@ -39,7 +39,7 @@ describe('supported shops', () => {
   it('has a reader and a site permission for each, and asks for no other access', () => {
     expect(ADAPTERS.map((a) => a.retailer)).toEqual(DETECTABLE_RETAILERS);
     expect(MANIFEST.content_scripts[0]!.matches).toEqual(DETECTABLE_RETAILERS.map((id) => `${RETAILERS[id].homepage}/*`));
-    expect(MANIFEST.permissions).toEqual(['storage', 'sidePanel']);
+    expect(MANIFEST.permissions).toEqual(['storage', 'sidePanel', 'notifications', 'alarms']);
     expect(MANIFEST).not.toHaveProperty('host_permissions');
   });
   it('ignores pages that are not products, and shops it does not read', () => {

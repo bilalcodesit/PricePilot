@@ -59,8 +59,8 @@ export default defineConfig({
         // The manifest refers to "background.js", so it needs a fixed name.
         entryFileNames: (chunk) =>
           chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js',
-        // Kept apart, with the setting below, so the background worker never loads
-        // the code that talks to the local price server. Only the side panel does.
+        // Kept apart, with the setting below, so the background worker can ask the local
+        // price server about targets without also loading the side panel's screens.
         codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'live', test: /packages[\/]shared[\/]src[\/]live/ }] },
       },
     },

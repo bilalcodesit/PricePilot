@@ -7,9 +7,15 @@
  *  - Register all event listeners synchronously at the top level, so Chrome
  *    can wake the worker and deliver the event after a suspension.
  *
- * Keeps track of which product each tab is showing. Alarms and notifications
- * arrive in Milestone 6.
+ * Keeps track of which product each tab is showing. In live mode it also asks
+ * the local price server every few minutes whether a target price has been
+ * reached, and shows a notification if so. The rules are in ../alerts.
  */
+import { createLiveClient } from '@pricepilot/shared';
+import { ALARM_NAME, checkTargets, keepAlarm } from '../alerts/check';
+import { forgetNotification, openNotification, showNotification } from '../alerts/notifications';
+import { startFrom, startsAfresh } from '../alerts/state';
+import { notificationsOn } from '../services/notificationSetting';
 import { builtInDataMode, removeStoredSettings } from '../services/settings';
 import { createLogger } from '../services/logger';
 import { readDetectionMessage, type ReportMessage } from '../services/messages';
@@ -21,13 +27,14 @@ const log = createLogger('background');
 
 // Every time the worker starts, before any page can matter.
 void restrictStorageAccess();
+keepAlarm(builtInDataMode()).catch((err: unknown) => log.error('Could not set the alarm', err));
 
 chrome.runtime.onInstalled.addListener((details) => {
   log.info(`Installed (${details.reason}); data mode = ${builtInDataMode()}`);
   removeStoredSettings().catch((err: unknown) => log.error('Could not remove old settings', err));
 });
 
-// Having this listener is what starts the worker, and so locks storage, as soon as Chrome opens.
+// Having this listener is what starts the worker, and so does both of the above, as soon as Chrome opens.
 chrome.runtime.onStartup.addListener(() => void restrictStorageAccess());
 
 /** A £ on the toolbar icon means a price was found on this page. */
@@ -64,4 +71,27 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   setTabDetection(tabId, null).catch(onError);
+});
+
+const onAlertError = (err: unknown) => log.error('Could not deal with a target price', err);
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== ALARM_NAME) return;
+  checkTargets({
+    mode: builtInDataMode(),
+    client: createLiveClient(),
+    isOn: notificationsOn,
+    show: showNotification,
+  }).catch(onAlertError);
+});
+
+chrome.notifications.onClicked.addListener((id) => {
+  openNotification(id).catch(onAlertError);
+});
+chrome.notifications.onClosed.addListener((id) => {
+  forgetNotification(id).catch(onAlertError);
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && startsAfresh(changes)) startFrom(new Date()).catch(onAlertError);
 });
