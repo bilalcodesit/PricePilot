@@ -108,8 +108,8 @@ export function SettingsPage() {
                 </>
               ) : (
                 <>
-                  Demo mode uses clearly labelled sample data. Live mode uses only authorised retailer data sources, and the
-                  two are never mixed.
+                  Demo mode uses clearly labelled sample data. Live mode shows real prices, read from {SUPPORTED_SHOPS} pages
+                  you add, and is for personal use only. The two are never mixed.
                 </>
               )}{' '}
               The mode is set by the <code className="rounded bg-gray-100 px-1 text-xs">VITE_PRICEPILOT_MODE</code>{' '}

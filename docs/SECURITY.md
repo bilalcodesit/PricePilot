@@ -21,6 +21,22 @@
    and reject anything unexpected; extension messages are checked for sender
    and shape.
 
+## The local price server
+
+`npm run server` runs on the owner's laptop for live mode.
+
+- It listens on `127.0.0.1` only, so other devices can't reach it.
+- It answers only the dashboard on this laptop and the one extension ID in `.env`,
+  and checks the `Host`, `Origin` and `X-PricePilot` headers. These stop other
+  websites using it; they are not a password against programs on the laptop.
+- It fetches `https` pages from the supported shops only, and checks each redirect.
+- Requests, downloads and waiting times all have limits. Pages complicated enough
+  to freeze the server are refused before they are read.
+- Everything after `?` in a pasted address is removed before it is saved or fetched.
+- Tracked products, price history and saved pages stay in `data/`, which git
+  ignores. A saved shop page can contain the laptop's internet address, so
+  never commit or share one unredacted.
+
 ## Extension permissions
 
 | Permission | Why | Added in |

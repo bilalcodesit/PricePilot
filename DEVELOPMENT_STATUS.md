@@ -1,6 +1,6 @@
 # PricePilot — Development Status
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-23_
 
 ## Milestones
 
@@ -10,9 +10,48 @@ _Last updated: 2026-12-22_
 | 2 | Frontend (popup, side panel, comparison, history chart, watchlist, dashboard — sample data) | ✅ Complete |
 | 3 | Chrome functionality (content scripts, first retailer extraction adapter) + visual redesign | ✅ Complete (checked on the real Currys site by the product owner) |
 | 4 | Backend (Supabase, migrations, auth, RLS, watchlist persistence) | ✅ Built. Accounts **switched off for now** (owner's decision, 2026-12-22): runs locally only |
-| 5 | Product intelligence (providers, exact matching, comparison, deal score) | Not started — deal score v1 already built in M2 |
+| 5 | Product intelligence (exact matching, comparing real prices, deal score) | 🔧 In progress. Real-price comparison built, for personal use on one laptop. Deal score v1 was built in M2 and uses sample data only |
 | 6 | Price tracking (scheduled collection, alerts, notifications) | Not started |
 | 7 | Final polish (bugs, security review, Chrome Web Store prep) | Not started |
+
+## Milestone 5 — Comparing real prices (on this laptop, for personal use)
+
+**Live mode can now compare real prices from shop pages you add.** A small program on your laptop (the "price server") reads those pages, and the dashboard and extension show the results. Demo mode is still the default. Before any public launch, this must be replaced by price feeds the shops have approved.
+
+### Built
+- **Add a product by pasting its page address** on the dashboard, then add other shops' pages for the same product. The extension can also add the Currys page you're on.
+- **Compares only the same product.** Pages must match by barcode, or by brand and part number. Anything else is shown separately and never ranked.
+- **Reads Scan and Overclockers pages**, built from real saved pages. A Currys reader exists too, but see the limits below.
+- **Refuses to guess**: used, refurbished and bundle pages, prices without VAT, "from" prices and conflicting prices are turned away with a reason.
+- **Leaves doubtful prices out of the ranking**: those over 24 hours old, and those a later check could no longer confirm.
+- **Price history** starts when you add a product, and gains a point on days you refresh.
+- **Polite to shops, with no setting to turn it off**: follows each shop's rules for automated tools, waits at least 10 seconds between requests to a shop, reuses a page for 6 hours, and says it is PricePilot. If a shop refuses, it is left alone for at least 24 hours.
+- **Private**: only this laptop can reach the server, and it answers only your dashboard and your copy of the extension. Prices and history stay in the `data` folder.
+
+### Verified
+- **1,292 automated tests**, type-checks and both builds pass.
+- `npm run test:extension`: 25 checks in real Chrome.
+- `npm run test:live`: the real server, dashboard and extension working together in Chrome, with **pretend shops**. It covers adding, comparing, a shop that refuses, refreshing, and restarting the server.
+- An independent review of whether prices are read and compared correctly. All 10 problems it found are fixed.
+- A security review of the server, both apps and the public repo. No website could get in, and nothing private is in the repo. It found 6 problems with visiting shops too often or too rarely, or showing old prices as current. A check of extreme pages found some that could freeze the server. All are fixed and have tests.
+- **One real page each from Scan and Overclockers**, on 2026-12-23: the same Samsung SSD, read correctly at both, matched by part number and ranked.
+
+### Not proven yet
+- Real shop pages have been tried with only one product, and not yet through the dashboard or the extension.
+- Pages that are unusually large or complicated are refused as "too big to read safely". No real page we have comes close, but Currys and Argos pages haven't been measured.
+
+### Limits
+- **Currys** refused PricePilot's automated visit on 2026-12-22. The extension can still read a Currys page you have open and compare it with other shops.
+- **Argos** can't be read. It also refused, and a reader needs a real product page saved from your browser.
+- **Amazon** is never read (owner's decision).
+- Prices are checked only when you press **Refresh prices**, never on a schedule.
+- Delivery costs aren't known for Scan or Overclockers, so prices are compared before delivery, and the app says so.
+- Products you compare in live mode can't yet be saved to the Watchlist or given a target price.
+- You can track up to 50 products, with up to 8 shop pages each.
+
+### Left to do
+1. The owner tries real prices in the dashboard and the extension.
+2. Decide when to merge `feature/scraping`.
 
 ## Milestone 4 — Accounts and saved products (accounts switched off for now)
 
@@ -79,7 +118,9 @@ _Last updated: 2026-12-22_
   - a link nested inside a button (invalid HTML)
 
 ## Outstanding tasks
-- Adapters for Argos, Scan, Overclockers and Amazon (one at a time; each adds one site permission)
+- Finish Milestone 5 (see its "Left to do" list)
+- Let the extension recognise the open page on Scan, Overclockers and Argos, as it does on Currys (one at a time; each adds one site permission)
+- Before launch: replace page reading with price feeds the shops have approved
 - When accounts are switched on: try them with a real email (steps under Testing instructions)
 - Before launch: connect a proper email service. Supabase's built-in one is for testing only and sends very few emails an hour
 
@@ -90,8 +131,8 @@ _Last updated: 2026-12-22_
 - A saved product's price updates only when its page is viewed with the popup or side panel open.
 - Free Supabase projects pause after a period without use. Un-pause from the Supabase website.
 - After account deletion, other signed-in devices find out when next opened or used.
-- The demo/live mode switch is a configuration setting (`VITE_PRICEPILOT_MODE`), not yet a toggle in the extension UI.
-- Live mode shows "not connected yet" everywhere (by design; never falls back to demo data).
+- The demo/live mode switch is a setting in `.env` (`VITE_PRICEPILOT_MODE`), not a button. After changing it, rebuild and reload the extension, and restart the dashboard.
+- Live mode needs the price server running. Without it, the apps say how to start it and never fall back to sample data.
 - No product photos: category icons are used instead of hot-linking retailer images.
 - The dashboard's main bundle is about 295 KB gzipped (mostly charts and sign-in); split it by page if it grows.
 - Price-alert notifications aren't sent yet (Milestone 6). The "Target reached" status is shown in the UI.
@@ -100,8 +141,8 @@ _Last updated: 2026-12-22_
 | Service | Purpose | Needed by |
 |---|---|---|
 | Supabase | Database, auth, Edge Functions, cron | ✅ Set up (Milestone 4) |
-| Awin (publisher) + approval from Currys, Argos, Scan, Overclockers | Live product feeds | Milestone 5. **Apply early** |
-| Amazon Associates UK + product API access | Amazon prices | Milestone 5 |
+| Awin (publisher) + approval from Currys, Argos, Scan, Overclockers | Approved price feeds | Before a public launch. **Apply early** |
+| Amazon Associates UK + product API access | Amazon prices | Before a public launch |
 | Vercel | Host the dashboard | Milestone 7 |
 | Chrome Web Store developer account | Publishing | Milestone 7 |
 | Stripe | Payments | Later phase |
@@ -114,6 +155,7 @@ The Supabase address and public key, in `.env` on this computer (never committed
 npm install
 npm run check              # type-check + all tests + builds
 npm run test:extension     # after a build: checks the extension in real Chrome
+npm run test:live          # live mode in real Chrome, with pretend shops (stop the price server first)
 npm run test:accounts      # accounts across both apps, on a practice database
 npm run check:supabase     # checks the real Supabase project's settings
 npm run dev:dashboard      # http://localhost:5173
@@ -122,6 +164,15 @@ npm run build:extension
 
 **Extension:** `chrome://extensions` → Developer mode → **Load unpacked** →
 `extension/dist` (if already loaded, click the ↻ reload icon on its card).
+
+**Real prices (Milestone 5):**
+1. Open `.env` in the PricePilot folder and set `VITE_PRICEPILOT_MODE=live`. For the extension, also set `PRICEPILOT_EXTENSION_ID=` to the 32 letters shown under PricePilot at `chrome://extensions`.
+2. In PowerShell, in the PricePilot folder, run `npm.cmd run build:extension`. Then click ↻ on PricePilot at `chrome://extensions`.
+3. Run `npm.cmd run server` and leave that window open.
+4. In a second PowerShell window, run `npm.cmd run dev:dashboard` and leave it open too.
+5. Open http://localhost:5173, go to **Products**, and paste the address of a product page on Scan. The price should appear in under a minute and match the shop's page.
+6. Open the product and add the Overclockers page for the same item. Check it says why the two match, and which is cheaper.
+7. To go back to sample data, set the mode to `demo`, repeat step 2 and restart the dashboard.
 
 **Accounts (only once switched on):**
 1. Run `npm.cmd run dev:dashboard` and leave it running. Open http://localhost:5173 in Chrome and choose **Sign in**, then **Create an account**.

@@ -8,12 +8,42 @@ planning launch dates.
 - **None of the five target retailers offers an open, public price API.**
 - Live prices must come from **authorised channels**: affiliate product feeds
   and approved product APIs. Each requires an application and approval.
-- PricePilot **does not** scrape retailer websites on a schedule, bypass
-  access restrictions or evade anti-bot systems.
-- Until providers are approved, PricePilot runs in **demo mode** with clearly
-  labelled sample data.
+  This applies to any public version.
+- For **personal use on one laptop**, live mode reads individual product pages
+  the owner adds (see below). This must be replaced by authorised feeds before
+  any public launch.
+- PricePilot **does not** check shops on a schedule, bypass access
+  restrictions or evade anti-bot systems.
+- **Demo mode**, with clearly labelled sample data, is still the default.
 - Price **history only starts when live collection starts**. Early on, deal
   scores will have low confidence — and the app says so.
+
+## Personal use: reading pages the owner adds
+
+The local server (`npm run server`) is the only code that contacts a shop.
+These rules are built into it (`backend/src/scraping/fetcher`), not settings:
+
+- Only product pages the owner adds, and only when added or refreshed. Never search pages.
+- `robots.txt` is obeyed. If it can't be read, the page isn't fetched.
+- At least 10 seconds between requests to the same shop, or longer if its `robots.txt`
+  asks. If it asks for more than 10 minutes, its pages aren't fetched.
+- A page is reused for 6 hours before it's asked for again. After a failure, it's left
+  alone for at least 15 minutes.
+- It says it is PricePilot, and never pretends to be a browser.
+- If a shop refuses (including by showing a CAPTCHA), it is left alone for 24 hours, or
+  longer if it asks. Blocks are never worked around.
+
+| Shop | Status |
+|---|---|
+| Scan | Page reader built from a real saved page |
+| Overclockers UK | Page reader built from a real saved page |
+| Currys | Reader built, but Currys refused the automated visit on 2026-12-22. The extension can still read a page you have open |
+| Argos | No reader yet: it refused the visit too, so a real page saved from a browser is needed |
+| Amazon UK | Never read, by the owner's decision |
+
+These prices are labelled `scraped`, never `live`. Only pages confirmed as the
+same product, by barcode or by brand and part number, are ranked together.
+Prices over 24 hours old are shown but not ranked.
 
 ## Per-retailer route (to be confirmed during applications)
 

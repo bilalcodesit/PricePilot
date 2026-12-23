@@ -1,6 +1,6 @@
 # PricePilot — Technical Architecture
 
-> Status: Milestone 4 (accounts and syncing). Sections marked *(planned)* describe the
+> Status: Milestone 5 in progress (comparing real prices, locally). Sections marked *(planned)* describe the
 > target design that later milestones implement.
 
 ## 1. System overview
@@ -36,16 +36,35 @@
 └────────────────────┘
 ```
 
+### Live mode today (personal use, one laptop)
+
+The Supabase functions and providers above are the design for a public version.
+For now, live mode uses a local server instead:
+
+```
+Dashboard / side panel ──► live client ──► local server (127.0.0.1:4317)
+                                              │
+                          tracking ──► provider ──► page fetcher ──► shop page
+                             │             │
+                         data/ (JSON)   page reader (packages/extraction)
+```
+
+- `packages/shared/src/live.ts` is the contract between the server and both apps.
+- The page fetcher is the only code that contacts a shop, and it enforces every
+  rule in `docs/DATA_SOURCES.md` itself.
+- Checks run in the background. The apps ask again until `checking` is false.
+
 ## 2. Packages (npm workspaces monorepo)
 
 | Package | Path | Responsibility | Can hold secrets? |
 |---|---|---|---|
 | `@pricepilot/shared` | `packages/shared` | Domain types, money/price parsing, retailer registry, data-mode rules, provider interface. Pure TypeScript, no browser/server APIs. | No |
+| `@pricepilot/extraction` | `packages/extraction` | Reads product details from each shop's pages. Used by the extension and the local server. | No |
 | `@pricepilot/ui` | `packages/ui` | Design tokens (`theme.css`) and React components. | No |
 | `@pricepilot/cloud` | `packages/cloud` | Accounts and syncing between devices, over Supabase. Used by both apps. | **No** — public key only |
 | `@pricepilot/extension` | `extension` | Chrome MV3 extension. | **No** — shipped to users |
 | `@pricepilot/dashboard` | `dashboard` | Web dashboard. | **No** — shipped to browsers |
-| `@pricepilot/backend` | `backend` | Provider adapters, matching/scoring services, scheduled jobs. | Yes (via env vars, server-side only) |
+| `@pricepilot/backend` | `backend` | The local price server. Later, provider adapters and scheduled jobs. | Yes (via env vars, server-side only) |
 | — | `supabase` | SQL migrations, RLS policies, Edge Function entry points. | Yes (Supabase secrets) |
 
 **Why a monorepo with shared packages?** Price parsing, product matching and
@@ -57,7 +76,7 @@ compile them directly.
 ## 3. Key design decisions
 
 1. **Money as integer pence.** Avoids floating-point rounding errors.
-2. **Every price has a `source`** — `demo`, `live` or `user_observed`.
+2. **Every price has a `source`** — `demo`, `live`, `scraped` or `user_observed`.
    `isSourceAllowed(mode, source)` in `packages/shared/src/config.ts` is the
    single rule deciding what may be shown. Demo data is stored separately
    (planned: separate `demo` schema / seeded fixtures) and never written to
@@ -65,12 +84,14 @@ compile them directly.
 3. **Strict over clever.** Parsers and matchers return explicit errors
    (`invalid_format`, `unsupported_currency`, low match confidence) instead of
    guessing. The UI explains missing information rather than hiding it.
-4. **Retailer-specific extraction adapters** (`extension/src/content/adapters`). Each
-   adapter first reads structured data the retailer publishes (JSON-LD
-   `schema.org/Product`), then Open Graph tags, checks that the data belongs to
-   this page, and reports a confidence level. One generic selector is never used for all sites.
-   Detected prices are `user_observed`. They are shown on their own in both
-   modes and never enter a sample comparison.
+4. **A page reader for each retailer** (`packages/extraction`). Each reads the
+   structured data that shop publishes (JSON-LD or microdata, plus Open Graph tags
+   for Currys), checks that the data belongs to this page, and reports a
+   confidence level. One generic selector is never used for all sites.
+   The extension wraps the Currys reader in an adapter
+   (`extension/src/content/adapters`). Prices it detects are `user_observed`. They
+   are shown in both modes and never enter a sample comparison. In live mode they
+   are compared with `scraped` prices, but never sent to the server.
 5. **MV3 service-worker resilience.** Chrome suspends the background worker
    when idle. All listeners are registered synchronously at top level; no
    important state lives in memory — it lives in `chrome.storage`. Scheduled
@@ -80,7 +101,10 @@ compile them directly.
    `alarms` are added only in the milestone that needs them (see
    `docs/SECURITY.md`).
 
-## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys; the rest planned, M5)*
+## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys; the rest planned for a public version)*
+
+Live mode does the comparison through the local server today (see section 1).
+The panel sends it the page's address, never the price on the page.
 
 1. User opens e.g. a Currys product page.
 2. Content script picks the Currys adapter → extracts name, brand, model,
@@ -145,21 +169,27 @@ Source: `supabase/migrations`. Setup: `docs/SUPABASE_SETUP.md`.
 
 | | Demo | Live |
 |---|---|---|
-| Provider(s) | Mock provider only | Configured authorised providers only |
-| Labels | "Sample data" on every price | "Verified price" / "Seen on page" |
-| Writes to real history | Never | Yes (scheduled jobs) |
-| Accounts needed | None | Supabase + provider credentials |
+| Provider(s) | Mock provider only | Local server reading pages the owner adds; authorised providers before any public launch |
+| Labels | "Sample data" on every price | "Read from shop" / "Seen on page" |
+| Writes to real history | Never | Yes, in `data/` on this laptop, when a price is added or refreshed |
+| Accounts needed | None | None |
 
-Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) and stored in the
-extension's settings. Unknown values fall back to demo.
+Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) when each app is built. It
+isn't stored, so changing it needs a rebuild. Unknown values fall back to demo.
 
 ## 8. Testing strategy
 
 - **Unit tests** (Vitest) next to code: `*.test.ts`.
-- **Extraction tests**: HTML fixtures in `extension/src/content/fixtures/`.
-  The Currys one is a hand-written stand-in, not a saved page.
+- **Extraction tests**: the Scan and Overclockers fixtures in
+  `packages/extraction/src/fixtures/` are real saved pages, trimmed and with
+  visitor details removed. The Currys one in `extension/src/content/fixtures/` is
+  a hand-written stand-in.
 - **Extension check** (`npm run test:extension`): the built extension in real
-  Chrome against that stand-in. No live network calls in any test.
+  Chrome against that stand-in.
+- **Live mode check** (`npm run test:live`): the real server, dashboard and
+  extension together in Chrome, with pretend shops. Takes about a minute, because
+  the 10-second wait between requests is real.
+- No test contacts a shop.
 - **Database tests** (`backend/src/database`): the real migration and its access
   rules run in PGlite, a Postgres that runs inside Node.
 - `npm run check` = type-check + tests + build. Must pass before a

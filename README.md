@@ -6,12 +6,12 @@ PricePilot is a UK-focused Chrome extension that detects tech products as you
 shop, compares prices across retailers, tracks price history, sends price-drop
 alerts and gives every deal an explainable score.
 
-> **Current stage:** Milestone 4 built (accounts, and one watchlist across the extension and dashboard; comparisons still use sample data). See
+> **Current stage:** Milestone 5 in progress (comparing real prices, on one laptop, for personal use). See
 > [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for progress.
 
 ## Requirements
 
-- Node.js 20+ (developed on Node 26) and npm
+- Node.js 26 (what it's developed on), 24.15+ or 22.22.2+, and npm
 - Google Chrome 116+
 
 ## Quick start
@@ -39,6 +39,22 @@ changes.
 npm run dev:dashboard   # http://localhost:5173
 ```
 
+### See real prices (live mode)
+
+Real prices come from a small server on your own computer. It reads the shop
+pages you add, and nothing else.
+
+1. In `.env` (copied from `.env.example`), set `VITE_PRICEPILOT_MODE=live`.
+2. For the extension, also set `PRICEPILOT_EXTENSION_ID` to the 32 letters shown
+   under PricePilot at `chrome://extensions` (load it first, as described above).
+3. Run `npm.cmd run build:extension`, then click ↻ on PricePilot's card.
+4. In one PowerShell window run `npm.cmd run server`. In a second, run
+   `npm.cmd run dev:dashboard`. Leave both open.
+5. Open http://localhost:5173, go to **Products** and paste a product page's address.
+
+Scan and Overclockers pages can be read. Currys has refused automated visits, and
+Argos can't be read yet. See [Data sources](docs/DATA_SOURCES.md).
+
 ## Scripts
 
 | Command | What it does |
@@ -49,7 +65,9 @@ npm run dev:dashboard   # http://localhost:5173
 | `npm run build` | Production build of extension and dashboard |
 | `npm run dev:extension` | Rebuild extension on change |
 | `npm run dev:dashboard` | Dashboard dev server |
+| `npm run server` | The local price server that live mode needs |
 | `npm run test:extension` | Check the built extension in real Chrome |
+| `npm run test:live` | Check live mode in real Chrome: server, dashboard and extension together, with pretend shops |
 | `npm run test:accounts` | Check accounts across both apps, on a practice database |
 | `npm run check:supabase` | Check the real Supabase project is set up safely |
 | `npm run icons` | Regenerate extension icons |
@@ -58,11 +76,12 @@ npm run dev:dashboard   # http://localhost:5173
 
 ```
 packages/shared   Core types & logic shared everywhere (prices, retailers, modes, provider contract)
+packages/extraction  Reads product details from shop pages
 packages/ui       Design system: tokens + React components
 packages/cloud    Accounts, and keeping saved products the same on every device
 extension/        Chrome MV3 extension (popup, side panel, background, content scripts)
 dashboard/        Web dashboard (Vercel)
-backend/          Server-only provider adapters & jobs
+backend/          Local price server, and server-only provider adapters
 supabase/         Database migrations & Edge Functions
 tests/            Cross-package tests & fixtures
 docs/             Architecture, data sources, security, design system
@@ -71,8 +90,9 @@ docs/             Architecture, data sources, security, design system
 ## Demo vs live mode
 
 PricePilot runs in **demo mode** by default: clearly-labelled sample data, no
-accounts needed. **Live mode** uses only authorised retailer data sources and
-never mixes in demo data. Set `VITE_PRICEPILOT_MODE` in `.env` (copy from
+accounts needed. **Live mode** shows real prices read from shop pages you add,
+for personal use only, and never mixes in demo data. A public launch would need
+authorised price feeds instead. Set `VITE_PRICEPILOT_MODE` in `.env` (copy from
 `.env.example`).
 
 ## Security architecture (summary)
