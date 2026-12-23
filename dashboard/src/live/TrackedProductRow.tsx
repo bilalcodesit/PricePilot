@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatMoney, type LiveProductView } from '@pricepilot/shared';
 import { AvailabilityBadge, DataSourceBadge } from '@pricepilot/ui';
-import { bestPrice, deliveryText, formatDayTime, joinNames, productName, shopNames } from './wording';
+import { bestPrice, deliveryText, formatDayTime, joinNames, lastCheckNote, productName, shopNames } from './wording';
 
 /** A tracked product in a list: its name, and its best confirmed price or why there isn't one. Use inside a <ul>. */
 export function TrackedProductRow({ view, children }: { view: LiveProductView; /** Extra line under the name. */ children?: ReactNode }) {
   const best = bestPrice(view);
+  const note = best.offer && lastCheckNote(view, best.offer);
   const checking = view.listings.some((l) => l.checking);
   const shops = shopNames(view.listings);
   return (
@@ -34,6 +35,7 @@ export function TrackedProductRow({ view, children }: { view: LiveProductView; /
           <p className="mt-1 text-xs text-ink-muted">
             <DataSourceBadge source={best.offer.source} className="mr-1" /> checked {formatDayTime(best.offer.lastVerifiedAt)}
           </p>
+          {note && <p className="mt-1 text-xs text-ink">{note}</p>}
         </div>
       ) : (
         <p className="text-sm text-ink sm:w-64">{best.reason}</p>

@@ -122,7 +122,7 @@ export function createTrackingService(options: {
 
   const view = (s: TrackingState, product: StoredProduct): LiveProductView =>
     buildLiveView(
-      { ...product, listings: product.listings.map(({ pageUrl: _, knownAs: __, ...listing }) => listing) },
+      { ...product, listings: product.listings.map(({ knownAs: _, ...listing }) => listing) },
       s.observations,
       { now: now(), checking },
     );

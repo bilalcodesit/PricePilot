@@ -3,7 +3,7 @@ import type { FetchedPage, PageFetcher } from '../contract';
 import { isChallengePage } from './blocks';
 import { decodeHtml, discard, isHtml, mediaType, readBody, retryAfterMs } from './response';
 import { looksLikeRobots, parseRobots, type RobotsPolicy } from './robots';
-import { ShopStore } from './state';
+import { ShopStore, StorageProblem } from './state';
 import { isChallengeUrl, safeUrl, type SafeUrl } from './urls';
 
 const SECOND = 1000;
@@ -83,7 +83,7 @@ export function createPageFetcher(options: PageFetcherOptions): PageFetcher {
         return blockedUntil !== null && now() < blockedUntil ? iso(blockedUntil) : null;
       } catch (e) {
         warn(messageOf(e));
-        return null;
+        return 'unknown';
       }
     },
   };
@@ -139,7 +139,7 @@ class Shop {
       return await work();
     } catch (e) {
       this.warn(messageOf(e));
-      return this.failed('network_error', this.now());
+      return this.failed(e instanceof StorageProblem ? 'storage_error' : 'network_error', this.now());
     }
   }
 
@@ -187,6 +187,14 @@ class Shop {
   private async followTo(asked: SafeUrl): Promise<FetchedPage> {
     let url = asked;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      // Another address may have led to this page already. It isn't asked for again too soon either.
+      const known = hop > 0 ? await this.remembered(url) : null;
+      if (known?.status === 'failed') throw new Stop(known.reason);
+      if (known?.status === 'ok') {
+        await this.save([asked.href], known.finalUrl, known.html, Date.parse(known.fetchedAt));
+        return known;
+      }
+
       const policy = await this.robotsFor(url);
       if (!policy.isAllowed(url.href) || this.gapMs() > MAX_CRAWL_DELAY_MS) throw new Stop('robots_disallowed');
 
@@ -216,18 +224,23 @@ class Shop {
 
     const html = decodeHtml(answer.bytes, headers);
     const at = this.now();
-    await this.store.writePage({ url: asked.href, finalUrl: final.href, html });
+    await this.save([...new Set([asked.href, final.href])], final.href, html, at);
+    return { status: 'ok', html, finalUrl: final.href, fetchedAt: iso(at), fromCache: false };
+  }
 
-    const { [asked.href]: _done, ...failures } = this.store.state.failures;
+  /** Keep a page that came from the shop at `at`, under every address known to lead to it. */
+  private async save(urls: string[], finalUrl: string, html: string, at: number): Promise<void> {
+    for (const url of urls) await this.store.writePage({ url, finalUrl, html });
+    const { failures, pages } = this.store.state;
+    const now = this.now();
     await this.store.record({
-      failures: Object.fromEntries(Object.entries(failures).filter(([, f]) => isWithin(f.at, f.waitMs, at))),
+      failures: Object.fromEntries(Object.entries(failures).filter(([url, f]) => !urls.includes(url) && isWithin(f.at, f.waitMs, now))),
       pages: {
-        ...Object.fromEntries(Object.entries(this.store.state.pages).filter(([, p]) => isWithin(p.at, PAGE_CACHE_MS, at))),
-        [asked.href]: { at },
+        ...Object.fromEntries(Object.entries(pages).filter(([, p]) => isWithin(p.at, PAGE_CACHE_MS, now))),
+        ...Object.fromEntries(urls.map((url) => [url, { at }])),
       },
     });
     await this.store.tidyPages();
-    return { status: 'ok', html, finalUrl: final.href, fetchedAt: iso(at), fromCache: false };
   }
 
   private async robotsFor(page: SafeUrl): Promise<RobotsPolicy> {
@@ -241,6 +254,7 @@ class Shop {
     if (failure && isWithin(failure.at, failure.waitMs, this.now())) throw new Stop('robots_unreadable');
 
     let url = key;
+    let waitMs = FAILURE_WAIT_MS;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const answer = await this.request(url, key, MAX_ROBOTS_BYTES).catch((e: unknown) => {
         // Whatever went wrong, what matters to the page is that robots.txt couldn't be read.
@@ -255,13 +269,22 @@ class Shop {
       const text = new TextDecoder().decode(answer.bytes);
       const usable =
         answer.status === 200 && mediaType(answer.headers) === 'text/plain' && !answer.tooLarge && looksLikeRobots(text);
-      if (!usable) break;
+      if (!usable) {
+        waitMs = Math.max(waitMs, retryAfterMs(answer.headers, this.now()));
+        break;
+      }
       const { [key]: _done, ...failures } = this.store.state.failures;
+      // Old ones from the shop's other hosts go, or their Crawl-delay would count for ever.
+      const recent = Object.entries(this.store.state.robots).filter(([, r]) => isWithin(r.at, ROBOTS_CACHE_MS, this.now()));
       await this.store.record({
         failures,
-        robots: { ...this.store.state.robots, [page.origin]: { text, at: this.now() } },
+        robots: { ...Object.fromEntries(recent), [page.origin]: { text, at: this.now() } },
       });
       return parseRobots(text);
+    }
+    if (waitMs > FAILURE_WAIT_MS) {
+      const failure = { reason: 'robots_unreadable' as const, at: this.now(), waitMs };
+      await this.store.record({ failures: { ...this.store.state.failures, [key]: failure } });
     }
     throw new Stop('robots_unreadable');
   }

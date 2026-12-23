@@ -1,8 +1,8 @@
 import { isValidGtin } from './detection';
 import { dailyLowest } from './history';
 import { STALE_AFTER_MS } from './live';
-import type { ListingMatch, LiveListingView, LiveProductView, PageProduct, TrackedProduct } from './live';
-import { dedupeListings, isBuyable, offerTotal, rankOffers } from './offers';
+import type { ListingMatch, LiveListingView, LiveProductView, PageProduct, TrackedListing, TrackedProduct } from './live';
+import { isBuyable, normaliseListingUrl, offerTotal, rankOffers } from './offers';
 import type { PriceObservation, RetailerListing } from './types';
 
 /** Shorter part numbers than this are too likely to be shared by unrelated products. */
@@ -65,9 +65,40 @@ function matchListings(listings: TrackedProduct['listings']): Map<string, Listin
   return matches;
 }
 
-function isStale(checkedAt: string, now: Date): boolean {
+/** Clocks are corrected by small amounts all the time. */
+const CLOCK_SLACK_MS = 5 * 60 * 1000;
+
+/** Too old to compare. So is one from the future: the clock was wrong, so its real age is unknown. */
+export function isStaleReading(checkedAt: string, now: number): boolean {
+  const age = now - Date.parse(checkedAt);
   // Written this way round so that an unreadable date counts as stale.
-  return !(now.getTime() - Date.parse(checkedAt) <= STALE_AFTER_MS);
+  return !(age <= STALE_AFTER_MS && age >= -CLOCK_SLACK_MS);
+}
+
+/**
+ * Did a later check find that the page no longer shows this price? Being blocked
+ * or offline says nothing about the price. These do.
+ */
+export const isInDoubt = (l: Pick<TrackedListing, 'problem'>): boolean =>
+  l.problem?.kind === 'unreadable' || (l.problem?.kind === 'failed' && l.problem.reason === 'not_found');
+
+/**
+ * One listing per real page: the one that says most recently what the page shows, even
+ * if that is only that its price is in doubt. Two addresses can lead to the same page.
+ */
+export function newestPerPage<T extends TrackedListing>(listings: readonly T[]): T[] {
+  const newest = new Map<string, T>();
+  for (const l of listings) {
+    const key = `${l.retailer}|${normaliseListingUrl(l.pageUrl ?? l.url)}`;
+    const known = newest.get(key);
+    const at = (x: T) =>
+      Math.max(
+        x.latest ? Date.parse(x.latest.checkedAt) : -Infinity,
+        isInDoubt(x) && x.problem && x.problem.kind !== 'blocked' ? Date.parse(x.problem.at) : -Infinity,
+      );
+    if (!known || at(l) > at(known)) newest.set(key, l);
+  }
+  return [...newest.values()];
 }
 
 /** Everything the screens show for a tracked product. */
@@ -82,15 +113,16 @@ export function buildLiveView(
   const listings: LiveListingView[] = stored.map((l) => ({
     ...l,
     match: matches.get(l.id)!,
-    stale: !!l.latest && isStale(l.latest.checkedAt, options.now),
+    stale: !!l.latest && isStaleReading(l.latest.checkedAt, options.now.getTime()),
     checking: options.checking.has(l.id),
   }));
 
   const same = listings.filter((l) => l.match === 'reference' || l.match === 'gtin' || l.match === 'mpn');
   const sameIds = new Set(same.map((l) => l.id));
 
-  const fresh = same.flatMap((l): RetailerListing[] =>
-    l.latest && !l.stale
+  // Repeats go first, so an old reading of a page can't affect how the others are ranked.
+  const offers = newestPerPage(same).flatMap((l): RetailerListing[] =>
+    l.latest && !l.stale && !isInDoubt(l)
       ? [
           {
             id: l.id,
@@ -106,8 +138,6 @@ export function buildLiveView(
         ]
       : [],
   );
-  // Repeats go first, so an old reading of a page can't affect how the others are ranked.
-  const offers = dedupeListings(fresh);
   // A total with delivery can't be fairly ranked against a price without it.
   const beforeDelivery = offers.some((o) => !offerTotal(o));
   const delivery = new Map(offers.map((o) => [o.id, o.deliveryCost]));

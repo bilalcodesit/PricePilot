@@ -11,8 +11,8 @@ export type FetchedPage =
 /** The only code allowed to contact a shop. Enforces every scraping rule itself. Never rejects. */
 export interface PageFetcher {
   fetchPage(url: string): Promise<FetchedPage>;
-  /** Null when the shop isn't blocked. */
-  blockedUntil(retailer: RetailerId): Promise<string | null>;
+  /** Null when the shop isn't blocked. 'unknown' when the record of it can't be read. */
+  blockedUntil(retailer: RetailerId): Promise<string | 'unknown' | null>;
 }
 
 /** What the HTTP server calls. Methods reject with a LiveError for anything the user can fix. */

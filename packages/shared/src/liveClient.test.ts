@@ -327,3 +327,8 @@ describe('loadProduct', () => {
     expect((await failure(loadProduct('amd-ryzen-7-7800x3d', 'live', down))).code).toBe('not_running');
   });
 });
+
+it('accepts a shop whose record cannot be read', () => {
+  const status = { ok: true, shops: [{ retailer: 'scan', blockedUntil: 'unknown' }] };
+  expect(normaliseLiveStatus(status)).toEqual(status);
+});

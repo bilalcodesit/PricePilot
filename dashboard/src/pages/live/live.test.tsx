@@ -124,7 +124,7 @@ describe('shops that gave no price', () => {
 
   const unreadable: Record<UnreadableReason, RegExp> = {
     no_product_data: /couldn't find product details on Scan's page/,
-    product_mismatch: /details for a different product/,
+    product_mismatch: /was for a different product, or one that isn't new/,
     ambiguous_price: /more than one possible price, and we don't guess/,
     invalid_price: /didn't show a price we could read/,
   };
@@ -145,6 +145,7 @@ describe('shops that gave no price', () => {
     timeout: /took too long to answer/,
     server_error: /website had a problem/,
     network_error: /check your internet connection/i,
+    storage_error: /couldn't use its own saved files/,
   };
   it.each(Object.entries(failed))('explains failed: %s', async (reason, text) => {
     show(listing('scan', { problem: { kind: 'failed', reason: reason as FetchFailure, at: hoursAgo(1) } }));
@@ -316,11 +317,52 @@ describe('waiting for checks', () => {
     expect(asks(client)).toBe(hidden);
     setHidden(false);
     fireEvent(document, new Event('visibilitychange'));
-    await tick(3000);
+    await tick(0);
     expect(asks(client)).toBe(hidden + 1);
+    await tick(3000);
+    expect(asks(client)).toBe(hidden + 2);
     cleanup();
     await tick(30_000);
-    expect(asks(client)).toBe(hidden + 1);
+    expect(asks(client)).toBe(hidden + 2);
+  });
+
+  it('asks again when the tab is shown, even if nothing was being checked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const { client } = show(scan);
+    await tick(0);
+    const before = asks(client);
+    fireEvent(document, new Event('visibilitychange'));
+    await tick(0);
+    expect(asks(client)).toBe(before + 1);
+  });
+
+  it('stops comparing a price that goes out of date while the page is left open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const { client } = show(scan);
+    await tick(0);
+    expect(bestNow('Only confirmed price')).toBe('Scan');
+    client.products = [product('p1', [{ ...scan, stale: true }])];
+    await tick(10 * 60_000);
+    expect(body()).toContain('The last confirmed price is more than a day old.');
+    expect(tickets()).toBe(0);
+  });
+
+  it('says when the best price could not be checked again', async () => {
+    show({ ...scan, problem: { kind: 'failed', reason: 'timeout', at: hoursAgo(0) } });
+    expect(await screen.findByText(/We couldn't check it again since/)).toBeTruthy();
+  });
+
+  it('gives the real reason a page that just failed was not tried again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const timedOut = listing('scan', { problem: { kind: 'failed', reason: 'timeout', at: hoursAgo(0) } });
+    const { client } = show(timedOut);
+    await tick(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh prices' }));
+    await tick(0);
+    client.products = [product('p1', [timedOut])];
+    await tick(3000);
+    expect(body()).toContain('1 page not tried again yet: after a problem, we wait at least 15 minutes.');
+    expect(body()).not.toContain('6 hours.');
   });
 });
 
@@ -332,6 +374,13 @@ describe('the other screens', () => {
     expect(await screen.findByRole('link', { name: 'ACME Drive 2TB' })).toBeTruthy();
     expect(await screen.findByText(/^Doesn't allow PricePilot. Left alone until/)).toBeTruthy();
     expect(tickets()).toBe(0);
+  });
+
+  it("Overview doesn't claim a shop is fine when its record can't be read", async () => {
+    const client = createFakeLiveClient([product('p1', [scan])]);
+    client.shops[0]!.blockedUntil = 'unknown';
+    renderApp('/', { client });
+    expect(await screen.findByText(/^We can't tell if it has turned PricePilot away/)).toBeTruthy();
   });
 
   it('History shows the lowest confirmed price recorded', async () => {

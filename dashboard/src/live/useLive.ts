@@ -5,6 +5,8 @@ import { useLiveClient } from './client';
 
 /** How often to ask our own server for news while it checks. The shops aren't asked any faster. */
 export const POLL_MS = 3000;
+/** How often to ask it on a page left open, so a price that has gone out of date stops being compared. */
+const KEEP_CURRENT_MS = 10 * 60 * 1000;
 
 export interface Live<T> {
   /** The last answer. Kept when a later request fails, so prices stay on screen. */
@@ -59,10 +61,20 @@ function useLive<T>(load: (client: LiveClient) => Promise<T>, isChecking: (data:
   }, [reload]);
 
   useEffect(() => {
-    const update = () => setHidden(document.hidden);
+    const update = () => {
+      setHidden(document.hidden);
+      // Prices go out of date while the tab is in the background, and only the server says so.
+      if (!document.hidden) void reload();
+    };
     document.addEventListener('visibilitychange', update);
     return () => document.removeEventListener('visibilitychange', update);
-  }, []);
+  }, [reload]);
+
+  useEffect(() => {
+    if (hidden) return;
+    const timer = setInterval(() => void reload(), KEEP_CURRENT_MS);
+    return () => clearInterval(timer);
+  }, [hidden, reload]);
 
   useEffect(() => {
     if (data === null || error || hidden || !isChecking(data)) return;

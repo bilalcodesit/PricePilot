@@ -23,7 +23,9 @@ function Shops() {
           <li key={retailer} className="px-5 py-3">
             <p className="text-sm font-semibold text-ink-strong">{shopName(retailer)}</p>
             <p className="text-xs text-ink-muted">
-              {blockedUntil && Date.parse(blockedUntil) > Date.now()
+              {blockedUntil === 'unknown'
+                ? "We can't tell if it has turned PricePilot away. The server's PowerShell window says why"
+                : blockedUntil && Date.parse(blockedUntil) > Date.now()
                 ? `Doesn't allow PricePilot. Left alone until ${formatDayTime(blockedUntil)}`
                 : 'Hasn\'t turned PricePilot away'}
             </p>

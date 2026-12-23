@@ -412,3 +412,38 @@ describe('buildLiveView: edges', () => {
     expect({ product, observations }).toEqual(before);
   });
 });
+
+describe('prices that must not be ranked', () => {
+  const HOUR = 3_600_000;
+  it('uses only the newest reading of a page that two addresses lead to', () => {
+    const pageUrl = 'https://www.scan.co.uk/products/moved';
+    const older = listing('older', { price: gbp(399.95), checkedAt: ago(8 * HOUR) }, { pageUrl });
+    const newer = listing('newer', { price: gbp(449.95), checkedAt: ago(0) }, { pageUrl });
+    expect(rankedIds(older, newer)).toEqual(['newer']);
+    expect(rankedIds(newer, older)).toEqual(['newer']);
+  });
+
+  it('leaves out a page a later check cast doubt on, even under its other address', () => {
+    const pageUrl = 'https://www.scan.co.uk/products/new';
+    const old = listing('old', { checkedAt: ago(5 * 3_600_000) }, { pageUrl });
+    const doubted = (at: string) =>
+      listing('new', { checkedAt: ago(6 * 3_600_000) }, { pageUrl, problem: { kind: 'unreadable', reason: 'product_mismatch', at } });
+    expect(rankedIds(old, doubted(ago(0)))).toEqual([]);
+    // Read successfully since, under the other address.
+    expect(rankedIds(old, doubted(ago(5.5 * 3_600_000)))).toEqual(['old']);
+  });
+
+  it('leaves out a price a later check cast doubt on, but not one it merely could not check', () => {
+    const at = ago(0);
+    const ranks = (problem: TrackedListing['problem']) => rankedIds(listing('a', {}, { problem })).length === 1;
+    expect(ranks({ kind: 'unreadable', reason: 'product_mismatch', at })).toBe(false);
+    expect(ranks({ kind: 'failed', reason: 'not_found', at })).toBe(false);
+    expect(ranks({ kind: 'failed', reason: 'timeout', at })).toBe(true);
+    expect(ranks({ kind: 'blocked', until: at })).toBe(true);
+  });
+
+  it('treats a reading from the future as stale, allowing for small clock changes', () => {
+    expect(view(tracked(listing('a', { checkedAt: ago(-365 * 24 * HOUR) }))).listings[0]!.stale).toBe(true);
+    expect(view(tracked(listing('a', { checkedAt: ago(-60_000) }))).listings[0]!.stale).toBe(false);
+  });
+});

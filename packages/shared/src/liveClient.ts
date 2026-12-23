@@ -65,6 +65,7 @@ const FETCH_FAILURES: Record<FetchFailure, true> = {
   timeout: true,
   server_error: true,
   network_error: true,
+  storage_error: true,
 };
 /** `not_running` is missing on purpose: a server that answers is running. */
 const SERVER_ERROR_CODES: Record<Exclude<LiveErrorCode, 'not_running'>, true> = {
@@ -177,7 +178,9 @@ function normaliseListing(raw: unknown): LiveListingView | null {
   const problem = raw.problem === null ? null : normaliseProblem(raw.problem);
   // Null is only fine when the server said null, not when what it sent was wrong.
   if ((latest === null) !== (raw.latest === null) || (problem === null) !== (raw.problem === null)) return null;
-  return { id, retailer, url, addedAt, latest, problem, match, stale, checking };
+  const pageUrl = raw.pageUrl ?? null;
+  if (pageUrl !== null && !isShopUrl(pageUrl, retailer)) return null;
+  return { id, retailer, url, ...(pageUrl !== null && { pageUrl }), addedAt, latest, problem, match, stale, checking };
 }
 
 /**
@@ -266,7 +269,7 @@ export function normaliseLiveStatus(raw: unknown): LiveStatus | null {
   if (!isObject(raw) || raw.ok !== true) return null;
   const shops = list(raw.shops, 0, SCRAPED_RETAILERS.length, (s): LiveStatus['shops'][number] | null => {
     if (!isObject(s) || !isShop(s.retailer)) return null;
-    if (s.blockedUntil !== null && !isTimestamp(s.blockedUntil)) return null;
+    if (s.blockedUntil !== null && s.blockedUntil !== 'unknown' && !isTimestamp(s.blockedUntil)) return null;
     return { retailer: s.retailer, blockedUntil: s.blockedUntil };
   });
   return shops && allDifferent(shops.map((s) => s.retailer)) ? { ok: true, shops } : null;

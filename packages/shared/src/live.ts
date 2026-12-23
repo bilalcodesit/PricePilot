@@ -39,7 +39,9 @@ export type FetchFailure =
   | 'too_large'
   | 'timeout'
   | 'server_error'
-  | 'network_error';
+  | 'network_error'
+  /** Our own saved records can't be read or written, so no shop was asked. */
+  | 'storage_error';
 
 export type ListingResult =
   /** `offer.verifiedAt` is when the page was fetched, even if it came from the cache. */
@@ -68,6 +70,8 @@ export interface TrackedListing {
   id: string;
   retailer: RetailerId;
   url: string;
+  /** Where `url` leads after redirects. Missing or null until its page has been read. */
+  pageUrl?: string | null;
   addedAt: string;
   /** The last successful reading. Kept when a later attempt fails. */
   latest: (PageProduct & { source: 'scraped'; checkedAt: string }) | null;
@@ -94,7 +98,7 @@ export interface LiveProductView {
   brand: string | null;
   addedAt: string;
   listings: LiveListingView[];
-  /** Only confirmed, fresh prices, best first. */
+  /** Only confirmed, fresh prices that a later check hasn't cast doubt on, best first. */
   ranked: OfferView[];
   /** At least one ranked shop's delivery cost is unknown, so all are ranked on item price alone. */
   beforeDelivery: boolean;
@@ -136,7 +140,7 @@ export const LIVE_API_HEADER = { name: 'X-PricePilot', value: '1' } as const;
 
 export interface LiveStatus {
   ok: true;
-  shops: { retailer: RetailerId; /** Null when not blocked. */ blockedUntil: string | null }[];
+  shops: { retailer: RetailerId; /** Null when not blocked. 'unknown' when our record of it can't be read. */ blockedUntil: string | 'unknown' | null }[];
 }
 export type LiveErrorCode =
   | 'invalid_request'

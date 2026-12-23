@@ -9,7 +9,7 @@ import { ConfirmRemove } from '../../live/ConfirmRemove';
 import { LiveProblem } from '../../live/LiveProblem';
 import { RefreshPrices } from '../../live/RefreshPrices';
 import { useLiveProduct, type Live } from '../../live/useLive';
-import { bestPrice, deliveryText, formatDayTime, problemText, productName, shopName, unreadReference } from '../../live/wording';
+import { bestPrice, deliveryText, formatDayTime, lastCheckNote, problemText, productName, shopName, unreadReference } from '../../live/wording';
 
 type RemoveListing = (listing: LiveListingView) => Promise<boolean>;
 
@@ -184,6 +184,7 @@ function History({ view }: { view: LiveProductView }) {
 function Loaded({ view, live, onRemoved }: { view: LiveProductView; live: Live<LiveProductView>; onRemoved: () => void }) {
   const navigate = useNavigate();
   const best = bestPrice(view);
+  const note = best.offer && lastCheckNote(view, best.offer);
   const leave = () => navigate('/products', { state: { removed: productName(view) } });
 
   return (
@@ -203,6 +204,7 @@ function Loaded({ view, live, onRemoved }: { view: LiveProductView; live: Live<L
                     {deliveryText(best.offer, view.beforeDelivery)}
                     <br />
                     Checked {formatDayTime(best.offer.lastVerifiedAt)}
+                    {note && <><br />{note}</>}
                   </>
                 }
                 size="lg"

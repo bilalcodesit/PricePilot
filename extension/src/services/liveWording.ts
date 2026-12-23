@@ -9,7 +9,7 @@ const dayTime = (iso: string) => {
 
 const UNREADABLE: Record<UnreadableReason, string> = {
   no_product_data: "We couldn't find product details on this page.",
-  product_mismatch: 'This page had details for a different product, so we left its price out.',
+  product_mismatch: "This page's details were for a different product, or one that isn't new, so we left its price out.",
   ambiguous_price: "This page showed more than one possible price, and we don't guess.",
   invalid_price: "This page didn't show a price we could read.",
 };
@@ -25,6 +25,7 @@ const FAILED: Record<FetchFailure, (shop: string) => string> = {
   timeout: (s) => `${s} took too long to answer. Try again later.`,
   server_error: (s) => `${s}'s website had a problem. Try again later.`,
   network_error: (s) => `We couldn't reach ${s}. Check your internet connection, then refresh.`,
+  storage_error: () => "PricePilot couldn't use its own saved files, so it didn't ask the shop. The server's PowerShell window says what's wrong.",
 };
 
 /** Why the last check of a shop's page gave no price. */

@@ -2,6 +2,7 @@ import {
   RETAILERS,
   SCRAPED_RETAILERS,
   formatMoney,
+  isInDoubt,
   retailerFromUrl,
   type FetchFailure,
   type ListingProblem,
@@ -42,7 +43,7 @@ export function formatDayTime(iso: string, now: Date = new Date()): string {
 
 const UNREADABLE: Record<UnreadableReason, (shop: string) => string> = {
   no_product_data: (s) => `We couldn't find product details on ${s}'s page. Check the link goes to a single product.`,
-  product_mismatch: (s) => `${s}'s page had details for a different product, so we didn't use its price.`,
+  product_mismatch: (s) => `${s}'s page was for a different product, or one that isn't new, so we didn't use its price.`,
   ambiguous_price: (s) => `${s}'s page showed more than one possible price, and we don't guess.`,
   invalid_price: (s) => `${s}'s page didn't show a price we could read.`,
 };
@@ -58,6 +59,7 @@ const FAILED: Record<FetchFailure, (shop: string) => string> = {
   timeout: (s) => `${s} took too long to answer. Try again later.`,
   server_error: (s) => `${s}'s website had a problem. Try again later.`,
   network_error: (s) => `We couldn't reach ${s}. Check your internet connection, then refresh.`,
+  storage_error: () => "PricePilot couldn't use its own saved files, so it didn't ask the shop. The server's PowerShell window says what's wrong.",
 };
 
 export function blockedText(retailer: RetailerId, until: string, now: Date = new Date()): string {
@@ -91,6 +93,12 @@ export function deliveryText(offer: Pick<OfferView, 'deliveryCost'>, beforeDeliv
   if (offer.deliveryCost.amount === 0) return 'Free delivery';
   const cost = formatMoney(offer.deliveryCost.amount);
   return beforeDelivery ? `Plus ${cost} delivery` : `Includes ${cost} delivery`;
+}
+
+/** Said next to a price whose latest check gave no answer. Null when there's nothing to add. */
+export function lastCheckNote(view: LiveProductView, offer: OfferView): string | null {
+  const listing = view.listings.find((l) => l.id === offer.id);
+  return listing?.problem && !listing.checking ? "We couldn't check it again since, so it may have changed." : null;
 }
 
 export type BestPrice =
@@ -141,6 +149,9 @@ function noPriceReason(view: LiveProductView): string {
   if (confirmed.length > 0 && confirmed.every((l) => l.stale)) {
     return 'The last confirmed price is more than a day old. Refresh to get an up-to-date one.';
   }
+  if (confirmed.some(isInDoubt)) {
+    return "The latest check couldn't confirm the last price we read, so we don't use it. The shop's entry on the product's page says why.";
+  }
   const unread = unreadReference(view);
   if (unread) return `We compare every shop with the first one you added, ${unread}, and we haven't been able to read its page.`;
   return "We haven't confirmed that any of these prices are for the same product.";
@@ -164,6 +175,7 @@ export function refreshOutcome(start: RefreshStart, listings: readonly LiveListi
   let read = 0;
   let failed = 0;
   let kept = 0;
+  let waiting = 0;
   const blocked: LiveListingView[] = [];
   for (const l of listings) {
     const before = start.get(l.id);
@@ -171,11 +183,13 @@ export function refreshOutcome(start: RefreshStart, listings: readonly LiveListi
     if (isBlocked(l)) blocked.push(l);
     else if (problemAt(l) !== before.problemAt && problemAt(l) !== null) failed++;
     else if (l.latest && l.latest.checkedAt !== before.checkedAt) read++;
+    else if (l.problem?.kind === 'failed') waiting++;
     else kept++;
   }
   const said: string[] = [];
   if (read > 0) said.push(`${pages(read)} read again.`);
   if (kept > 0) said.push(`${pages(kept)} kept as ${kept === 1 ? 'it was' : 'they were'}: we read a page at most once every 6 hours.`);
+  if (waiting > 0) said.push(`${pages(waiting)} not tried again yet: after a problem, we wait at least 15 minutes.`);
   if (failed > 0) said.push(`${pages(failed)} couldn't be read.`);
   if (blocked.length > 0) {
     const shops = shopNames(blocked);

@@ -220,6 +220,17 @@ describe('robots.txt', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('is not asked for again before the shop said to', async () => {
+    pages[`${SCAN}/robots.txt`] = html('busy', 503, { 'retry-after': '7200' });
+    await make().fetchPage(A);
+    clock += HOUR;
+    expect(await make().fetchPage(A)).toEqual(failed('robots_unreadable'));
+    expect(calls).toHaveLength(1);
+    clock += HOUR;
+    await make().fetchPage(A);
+    expect(calls).toHaveLength(2);
+  });
+
   it('is kept for a day, across restarts, then read again', async () => {
     await make().fetchPage(A);
     clock += 23 * HOUR;
@@ -269,6 +280,17 @@ describe('waiting', () => {
     pages[`${SCAN}/robots.txt`] = robots('User-agent: *\nCrawl-delay: 601');
     expect(await make().fetchPage(A)).toEqual(failed('robots_disallowed'));
     expect(calls).toHaveLength(1);
+  });
+
+  it("forgets another host's Crawl-delay once its robots.txt is out of date", async () => {
+    const old = 'https://m.scan.co.uk';
+    pages[`${old}/robots.txt`] = robots('User-agent: *\nCrawl-delay: 3600');
+    const fetcher = make();
+    expect(await fetcher.fetchPage(`${old}/products/a`)).toEqual(failed('robots_disallowed'));
+    expect(await fetcher.fetchPage(A)).toEqual(failed('robots_disallowed'));
+    clock += 25 * HOUR;
+    expect(await fetcher.fetchPage(A)).toMatchObject({ status: 'ok' });
+    expect(Object.keys(JSON.parse(await readFile(stateFile(), 'utf8')).robots)).toEqual([SCAN]);
   });
 
   it('waits again if a timer goes off early', async () => {
@@ -329,6 +351,26 @@ describe('saved pages', () => {
     expect(calls).toHaveLength(2);
     clock += 1;
     expect(await make().fetchPage(A)).toMatchObject({ status: 'ok', fromCache: false });
+  });
+
+  it.each([[A, B], [B, A]])('are used for the same page under another address: %s then %s', async (first, second) => {
+    pages[A] = redirect(B);
+    const fetcher = make();
+    await fetcher.fetchPage(first);
+    const readAt = clock;
+    clock += HOUR;
+    expect(await fetcher.fetchPage(second)).toMatchObject({
+      status: 'ok', html: 'page B', finalUrl: B, fetchedAt: new Date(readAt).toISOString(), fromCache: true,
+    });
+    const before = asked();
+    expect(before.filter((u) => u === B)).toHaveLength(1);
+    // Neither address is asked for again until the page itself is 6 hours old.
+    clock += HOUR;
+    for (const url of [A, B]) expect(await make().fetchPage(url)).toMatchObject({ status: 'ok', html: 'page B' });
+    expect(asked()).toEqual(before);
+    clock = readAt + 6 * HOUR;
+    await fetcher.fetchPage(second);
+    expect(asked().filter((u) => u === B)).toHaveLength(2);
   });
 
   it('are used even while the shop is blocked', async () => {
@@ -484,8 +526,8 @@ describe('damaged or unwritable state', () => {
       await mkdir(join(dir, 'fetcher'), { recursive: true });
       await writeFile(stateFile(), text);
       const fetcher = make();
-      expect(await fetcher.fetchPage(A)).toEqual(failed('network_error'));
-      expect(await fetcher.blockedUntil('scan')).toBeNull();
+      expect(await fetcher.fetchPage(A)).toEqual(failed('storage_error'));
+      expect(await fetcher.blockedUntil('scan')).toBe('unknown');
       expect(calls).toEqual([]);
       expect(warnings.join()).toMatch(/damaged/);
       expect(await readFile(stateFile(), 'utf8')).toBe(text);
@@ -496,7 +538,7 @@ describe('damaged or unwritable state', () => {
 
   it('makes no request when it cannot save', async () => {
     await writeFile(join(dir, 'fetcher'), 'a file where the folder should be');
-    expect(await make().fetchPage(A)).toEqual(failed('network_error'));
+    expect(await make().fetchPage(A)).toEqual(failed('storage_error'));
     expect(calls).toEqual([]);
   });
 
@@ -519,7 +561,7 @@ describe('damaged or unwritable state', () => {
     await make().fetchPage(A);
     const folder = join(dir, 'fetcher', 'pages', 'scan');
     await writeFile(join(folder, (await readdir(folder))[0]!), '{');
-    expect(await make().fetchPage(A)).toEqual(failed('network_error'));
+    expect(await make().fetchPage(A)).toEqual(failed('storage_error'));
     expect(calls).toHaveLength(2);
   });
 });
