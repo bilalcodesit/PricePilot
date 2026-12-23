@@ -14,14 +14,17 @@ describe('ProviderRegistry', () => {
   const registry = new ProviderRegistry()
     .register(fake('mock', 'demo'))
     .register(fake('awin', 'live', true))
-    .register(fake('amazon', 'live', false));
+    .register(fake('amazon', 'live', false))
+    .register(fake('shop-pages', 'scraped'))
+    .register(fake('shop-pages-off', 'scraped', false))
+    .register(fake('extension', 'user_observed'));
 
   it('demo mode uses only demo providers', () => {
     expect(registry.active('demo').map((p) => p.id)).toEqual(['mock']);
   });
 
-  it('live mode uses only configured live providers — never demo data', () => {
-    expect(registry.active('live').map((p) => p.id)).toEqual(['awin']);
+  it('live mode uses only configured providers of real prices — never demo data', () => {
+    expect(registry.active('live').map((p) => p.id)).toEqual(['awin', 'shop-pages']);
   });
 
   it('rejects duplicate provider ids', () => {

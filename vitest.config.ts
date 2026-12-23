@@ -10,6 +10,8 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     environment: 'node',
+    // More at once fills an 8 GB laptop's memory, and tests then fail by running out of time.
+    maxWorkers: 4,
     reporters: ['default'],
   },
 });

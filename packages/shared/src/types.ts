@@ -16,8 +16,10 @@ export type DataMode = 'demo' | 'live';
  *  - demo:          clearly-labelled sample data for development/testing
  *  - live:          collected from an authorised API/feed by a scheduled job
  *  - user_observed: read from the page the user is currently viewing
+ *  - scraped:       read from a shop's page by PricePilot's own local server. Personal
+ *                   use only, and never presented as an authorised (`live`) price
  */
-export type PriceSource = 'demo' | 'live' | 'user_observed';
+export type PriceSource = 'demo' | 'live' | 'user_observed' | 'scraped';
 
 export type CurrencyCode = 'GBP';
 

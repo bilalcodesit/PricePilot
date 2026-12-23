@@ -1,3 +1,4 @@
+import type { ListingResult } from './live';
 import type {
   Availability,
   Money,
@@ -30,6 +31,13 @@ export interface ProductDataProvider {
 
   /** Look up offers for a product by identifiers and/or model details. */
   findOffers(query: ProductQuery): Promise<ProviderOffer[]>;
+
+  /**
+   * Read one product page by its address. Only for providers that look things up
+   * by URL. Never throws for an expected problem: blocked, unreadable and failed
+   * are ordinary results.
+   */
+  fetchListing?(url: string): Promise<ListingResult>;
 }
 
 export interface ProductQuery {

@@ -363,6 +363,22 @@ describe('history and preferences', () => {
 });
 
 describe('working offline', () => {
+  it('stops saying the account is out of reach once a save works', async () => {
+    const account = createTestAccount();
+    give(account, 'ann', [item('a')]);
+    const { synced, store } = openWindow(account, 'ann');
+    await store.get('watchlist');
+    account.hooks.before = () => {
+      throw unreachable();
+    };
+    await expect(add(store, 'b')).rejects.toThrow(MESSAGES.unreachable);
+    await vi.waitFor(() => expect(synced.getSync().status).toBe('error'));
+    account.hooks.before = undefined;
+    await add(store, 'b');
+    await vi.waitFor(() => expect(synced.getSync()).toEqual({ status: 'idle' }));
+    expect(saved(account)).toEqual(['a', 'b']);
+  });
+
   it('shows the saved copy and says there is a problem, then recovers', async () => {
     const account = createTestAccount();
     give(account, 'ann', [item('x')]);

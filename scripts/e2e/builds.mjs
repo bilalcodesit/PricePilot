@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
-import { extname, join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
 
-function vite(app, env, args, running) {
+function vite(env, args, running) {
   return new Promise((done, fail) => {
     let output = '';
     const proc = spawn(process.execPath, [join(root, 'scripts/run.mjs'), 'vite', 'build', '--logLevel', 'warn', ...args], {
-      cwd: join(root, app),
+      cwd: join(root, 'extension'),
       env: { ...process.env, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -17,7 +17,7 @@ function vite(app, env, args, running) {
     proc.once('error', fail);
     proc.once('close', (code) => {
       running.delete(proc);
-      code === 0 ? done() : fail(new Error(`Building ${app} failed:\n${output}`));
+      code === 0 ? done() : fail(new Error(`Building the extension failed:\n${output}`));
     });
   });
 }
@@ -27,7 +27,7 @@ const filesIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true
 /** The real project's address and key, if this computer has them, so we can be sure they aren't in the builds. */
 function realSettings() {
   const found = [];
-  for (const dir of ['.', 'extension', 'dashboard']) {
+  for (const dir of ['.', 'extension']) {
     for (const name of ['.env', '.env.local', '.env.production', '.env.production.local']) {
       const file = join(root, dir, name);
       if (!existsSync(file)) continue;
@@ -40,48 +40,30 @@ function realSettings() {
 }
 
 /** Refuse to go on unless a build talks to the stand-in and only to the stand-in. */
-export function assertOnlyStandIn(name, dir, supabaseUrl, forbidden = realSettings()) {
+function assertOnlyStandIn(dir, supabaseUrl, forbidden = realSettings()) {
   // Source maps quote example addresses from the library's own comments, and nothing runs them.
   const code = filesIn(dir).filter((f) => /\.(js|html|json)$/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n');
-  if (!code.includes(supabaseUrl)) throw new Error(`REFUSING TO RUN: the ${name} build doesn't contain the stand-in's address.`);
+  if (!code.includes(supabaseUrl)) throw new Error(`REFUSING TO RUN: the build doesn't contain the stand-in's address.`);
   const project = /[a-z0-9-]+\.supabase\.(co|in|red)\b/i.exec(code);
-  if (project) throw new Error(`REFUSING TO RUN: the ${name} build contains a real Supabase address.`);
-  if (forbidden.some((v) => code.includes(v))) throw new Error(`REFUSING TO RUN: the ${name} build contains a setting from .env.`);
+  if (project) throw new Error(`REFUSING TO RUN: the build contains a real Supabase address.`);
+  if (forbidden.some((v) => code.includes(v))) throw new Error(`REFUSING TO RUN: the build contains a setting from .env.`);
 }
 
-/** Build both apps into `temp`. Never touches extension/dist or dashboard/dist. */
-export async function buildApps(temp, { supabaseUrl, publicKey, dashboardUrl }, running) {
+/** Build the extension into `temp` and return its folder. Never touches extension/dist. Empty Supabase settings leave accounts out. */
+export async function buildExtension(temp, { supabaseUrl, publicKey, mode = 'demo' }, running) {
   const env = {
     // Values set here win over any .env file.
     VITE_SUPABASE_URL: supabaseUrl,
     VITE_SUPABASE_ANON_KEY: publicKey,
-    VITE_DASHBOARD_URL: dashboardUrl,
-    VITE_PRICEPILOT_MODE: 'demo',
+    VITE_PRICEPILOT_MODE: mode,
     NODE_ENV: 'production',
   };
-  const [extension, content, dashboard] = ['extension', 'content', 'dashboard'].map((d) => join(temp, d));
+  const [extension, content] = ['extension', 'content'].map((d) => join(temp, d));
   await Promise.all([
-    vite('extension', env, ['--outDir', extension, '--emptyOutDir'], running),
-    vite('extension', env, ['-c', 'vite.content.config.ts', '--outDir', content], running),
-    vite('dashboard', env, ['--outDir', dashboard, '--emptyOutDir'], running),
+    vite(env, ['--outDir', extension, '--emptyOutDir'], running),
+    vite(env, ['-c', 'vite.content.config.ts', '--outDir', content], running),
   ]);
   copyFileSync(join(content, 'content.js'), join(extension, 'content.js'));
-  assertOnlyStandIn('extension', extension, supabaseUrl);
-  assertOnlyStandIn('dashboard', dashboard, supabaseUrl);
-  return { extension, dashboard };
-}
-
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-
-/** Serves the built dashboard. */
-export function serveDashboard(web, dir) {
-  web.handle((req, res) => {
-    const { pathname } = new URL(req.url, web.url);
-    const file = resolve(dir, `.${pathname}`);
-    const isFile = file.startsWith(dir + sep) && existsSync(file) && extname(file);
-    if (!isFile && extname(pathname)) return res.writeHead(404).end();
-    const send = isFile ? file : join(dir, 'index.html'); // the app works out its own pages
-    res.writeHead(200, { 'Content-Type': TYPES[extname(send)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
-    res.end(readFileSync(send));
-  });
+  assertOnlyStandIn(extension, supabaseUrl);
+  return extension;
 }

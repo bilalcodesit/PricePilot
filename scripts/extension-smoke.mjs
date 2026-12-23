@@ -1,12 +1,15 @@
 /**
- * Loads the built extension into a throwaway Chrome profile and checks product
- * detection and saving end to end. The shop page is a local stand-in served at a Currys
- * address inside this browser only; nothing is requested from Currys.
+ * Builds the extension twice (demo and live) into a temporary folder, loads each
+ * into a throwaway Chrome profile and checks it end to end. extension/dist and
+ * .env are left alone. The shop page is a local stand-in served at a Currys
+ * address inside this browser only, and live prices come from a stand-in for the
+ * local server; nothing is requested from any shop.
  *
- *   npm run build:extension && npm run test:extension
+ *   npm run test:extension
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -20,7 +23,88 @@ const chrome = [
 ].find((p) => p && existsSync(p));
 if (!chrome) throw new Error('Chrome not found. Set CHROME_PATH.');
 
-const profile = mkdtempSync(join(tmpdir(), 'pricepilot-smoke-'));
+const temp = mkdtempSync(join(tmpdir(), 'pricepilot-smoke-'));
+const removeTemp = () => {
+  try { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.log(`  (left a temporary folder behind: ${temp}: ${e.code})`); }
+};
+const profile = join(temp, 'profile');
+
+/** Builds the extension in one mode, without accounts, and returns its folder. */
+async function build(mode) {
+  const dir = join(temp, mode);
+  // Values set here win over any .env file.
+  const env = { ...process.env, VITE_PRICEPILOT_MODE: mode, VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', NODE_ENV: 'production' };
+  for (const args of [['--emptyOutDir'], ['-c', 'vite.content.config.ts']]) {
+    await new Promise((done, fail) => {
+      let output = '';
+      const vite = spawn(process.execPath, [join(root, 'scripts/run.mjs'), 'vite', 'build', '--logLevel', 'warn', '--outDir', dir, ...args], { cwd: join(root, 'extension'), env });
+      for (const s of [vite.stdout, vite.stderr]) s.on('data', (d) => (output += d));
+      vite.once('error', fail);
+      vite.once('close', (code) => (code === 0 ? done() : fail(new Error(`The ${mode} build failed:\n${output}`))));
+    });
+  }
+  return dir;
+}
+
+// ── A stand-in for the local price server (packages/shared/src/live.ts) ──
+const price = {
+  requests: [],
+  /** The only extension it answers, like PRICEPILOT_EXTENSION_ID. */
+  extensionId: null,
+  products: [],
+};
+const now = () => new Date().toISOString();
+const listing = (id, retailer, url, over) => ({ id, retailer, url, addedAt: now(), latest: null, problem: null, match: 'unknown', stale: false, checking: false, ...over });
+const read = (pence, mpn) => ({
+  title: 'Sony WH-1000XM5 (made up for this check)', brand: 'Sony', identifiers: { mpn }, price: { amount: pence, currency: 'GBP' },
+  deliveryCost: null, availability: 'in_stock', confidence: 'high', source: 'scraped', checkedAt: now(),
+});
+const priceServer = createServer(async (req, res) => {
+  const { origin } = req.headers;
+  price.requests.push({ method: req.method, path: req.url, origin, header: req.headers['x-pricepilot'] });
+  const answer = (status, body) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(body && JSON.stringify(body));
+  if (!price.extensionId || origin !== `chrome-extension://${price.extensionId}`) return answer(403, { error: { code: 'forbidden', message: 'Not allowed.' } });
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  if (req.method === 'OPTIONS') {
+    return res.writeHead(204, { 'Access-Control-Allow-Headers': 'X-PricePilot, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, DELETE' }).end();
+  }
+  if (req.headers['x-pricepilot'] !== '1') return answer(403, { error: { code: 'forbidden', message: 'Not allowed.' } });
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  const [product] = price.products;
+  if (req.method === 'GET' && req.url === '/api/products') return answer(200, { products: price.products });
+  if (req.method === 'POST' && req.url === '/api/products') {
+    price.products = [{ id: 'p1', name: null, brand: null, addedAt: now(), ranked: [], beforeDelivery: false, history: [], listings: [listing('own', 'currys', JSON.parse(body).url, { match: 'reference', checking: true })] }];
+    return answer(201, price.products[0]);
+  }
+  if (product && req.method === 'POST' && req.url === '/api/products/p1/refresh') {
+    product.listings.forEach((l) => (l.checking = true));
+    return answer(202, product);
+  }
+  if (product && req.method === 'GET' && req.url === '/api/products/p1') {
+    // The check has finished: Currys refuses, Scan has dropped its price.
+    for (const l of product.listings) {
+      if (l.checking && l.retailer === 'currys') l.problem = { kind: 'blocked', until: new Date(Date.now() + 86_400_000).toISOString() };
+      if (l.checking && l.retailer === 'scan') l.latest = read(26900, 'WH1000XM5B.CE7');
+      l.checking = false;
+    }
+    return answer(200, product);
+  }
+  answer(404, { error: { code: 'not_found', message: 'Not found.' } });
+});
+
+let demoBuild, liveBuild;
+try {
+  await new Promise((ok, fail) => priceServer.once('error', fail).listen(4317, '127.0.0.1', ok));
+  demoBuild = await build('demo');
+  liveBuild = await build('live');
+} catch (e) {
+  console.log(e.code === 'EADDRINUSE' ? 'Port 4317 is in use. Stop the PricePilot server (Ctrl+C in its window), then run this again.' : e.message);
+  removeTemp();
+  process.exit(1);
+}
+
 const proc = spawn(
   chrome,
   ['--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', '--no-first-run',
@@ -134,27 +218,27 @@ function bundle(file, seen = new Set()) {
 
 await check('sign-in code stays out of the background worker and shop pages', () => {
   for (const [file, maxKb] of [['background.js', 60], ['content.js', 60]]) {
-    const code = bundle(join(root, 'extension/dist', file));
+    const code = bundle(join(demoBuild, file));
     if (/supabase|auth\/v1/i.test(code)) throw new Error(`${file} contains sign-in code`);
     if (code.length > maxKb * 1024) throw new Error(`${file} is ${Math.round(code.length / 1024)} KB with its imports`);
   }
 });
 
-const deadline = setTimeout(() => { console.log('  FAIL  took longer than 60 seconds'); proc.kill(); process.exit(1); }, 60_000);
-try {
-  const { id } = await send('Extensions.loadUnpacked', { path: join(root, 'extension/dist') });
+await check('only the side panel can reach the price server, with no extra permission', () => {
+  for (const file of ['background.js', 'content.js']) {
+    if (/4317|X-PricePilot/i.test(bundle(join(liveBuild, file)))) throw new Error(`${file} contains the price server's address`);
+  }
+  const m = JSON.parse(readFileSync(join(liveBuild, 'manifest.json'), 'utf8'));
+  const asked = JSON.stringify([m.permissions, m.host_permissions, m.optional_permissions, m.optional_host_permissions]);
+  if (asked !== '[["storage","sidePanel"],null,null,null]') throw new Error(`permissions: ${asked}`);
+});
+
+/** A tab where every address is answered by our stand-in pages, never the internet. */
+async function openShop(pages) {
   const shop = await openTab(null);
-  // Our content script's own context inside the shop page.
-  let contentContext = null;
-  handlers.push((m) => {
-    if (m.sessionId !== shop.sessionId) return;
-    if (m.method === 'Runtime.executionContextsCleared') contentContext = null;
-    const c = m.method === 'Runtime.executionContextCreated' && m.params.context;
-    if (c && c.auxData?.type === 'isolated' && c.origin === `chrome-extension://${id}`) contentContext = c.uniqueId;
-  });
   handlers.push((m) => {
     if (m.method !== 'Fetch.requestPaused' || m.sessionId !== shop.sessionId) return;
-    const body = PAGES[new URL(m.params.request.url).pathname];
+    const body = pages[new URL(m.params.request.url).pathname];
     void shop.send('Fetch.fulfillRequest', {
       requestId: m.params.requestId,
       responseCode: body ? 200 : 404,
@@ -163,6 +247,21 @@ try {
     });
   });
   await shop.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  return shop;
+}
+
+const deadline = setTimeout(() => { console.log('  FAIL  took longer than 90 seconds'); proc.kill(); removeTemp(); process.exit(1); }, 90_000);
+try {
+  const { id } = await send('Extensions.loadUnpacked', { path: demoBuild });
+  const shop = await openShop(PAGES);
+  // Our content script's own context inside the shop page.
+  let contentContext = null;
+  handlers.push((m) => {
+    if (m.sessionId !== shop.sessionId) return;
+    if (m.method === 'Runtime.executionContextsCleared') contentContext = null;
+    const c = m.method === 'Runtime.executionContextCreated' && m.params.context;
+    if (c && c.auxData?.type === 'isolated' && c.origin === `chrome-extension://${id}`) contentContext = c.uniqueId;
+  });
   await shop.goto(PRODUCT);
 
   const popup = await openTab(`chrome-extension://${id}/popup.html`, { background: true, width: 380, height: 600 });
@@ -259,6 +358,58 @@ try {
     await until('storage cleared', () =>
       popup.eval(`chrome.storage.session.get(null).then((s) => !Object.keys(s).some((k) => k.startsWith('detection:')))`));
   });
+  await check('demo mode never contacts the price server', () => {
+    if (price.requests.length) throw new Error(JSON.stringify(price.requests[0]));
+  });
+
+  // ── Live mode ──
+  await popup.close();
+  await panel.close();
+  await send('Extensions.uninstall', { id });
+  const live = (await send('Extensions.loadUnpacked', { path: liveBuild })).id;
+  price.extensionId = live;
+  // The stand-in shop page has no part number, which is what matches it to other shops.
+  const liveShop = await openShop({ ...PAGES, [new URL(PRODUCT).pathname]: fixture.replace('"sku": "10239123"', '"sku": "10239123", "mpn": "WH1000XM5B.CE7"') });
+  await liveShop.goto(PRODUCT);
+  const side = await openTab(`chrome-extension://${live}/sidepanel.html`, { background: true, width: 380, height: 760 });
+  await send('Target.activateTarget', { targetId: liveShop.targetId });
+  await until('side panel to open', () => side.eval(`!!document.querySelector('header')`), 20_000);
+
+  await check('live: the build decides the mode, whatever an older version stored', async () => {
+    await side.eval(`chrome.storage.local.set({ settings: { dataMode: 'demo' } })`);
+    await side.goto(`chrome-extension://${live}/sidepanel.html`);
+    await shows(side, '£279.00', 'Seen on page', 'Compare with other shops');
+    if (/Demo mode|Samples/.test(await side.text())) throw new Error('still in demo mode');
+  });
+  await check('live: comparing adds this page, and a shop that blocks us does not look broken', async () => {
+    await click(side, 'Compare with other shops');
+    await shows(side, 'Nothing to compare yet');
+    await until('Currys blocked', async () => /leave it alone until/.test(await side.text()), 8000);
+    await shows(side, '£279.00', "doesn't affect the Currys price");
+  });
+  await check("live: other shops' prices are compared, and unconfirmed ones left out", async () => {
+    price.products[0].listings.push(
+      listing('scan', 'scan', 'https://www.scan.co.uk/products/made-up', { match: 'unconfirmed', latest: read(28500, 'WH1000XM5B.CE7') }),
+      listing('oc', 'overclockers', 'https://www.overclockers.co.uk/made-up.html', { match: 'unconfirmed', latest: read(9900, 'SOMETHING-ELSE') }),
+    );
+    await side.send('Page.reload');
+    await shows(side, 'This page is £6.00 cheaper than the best other price', '£285.00', 'Best other price', 'Read from shop', 'Not confirmed as the same product');
+  });
+  await check('live: refreshing brings in a new price', async () => {
+    await click(side, 'Refresh prices');
+    await shows(side, 'Checking now');
+    await until('new price', async () => (await side.text()).includes('Scan is £10.00 cheaper than this page'), 8000);
+  });
+  await check('live: every request came from the side panel with our header', () => {
+    const wrong = price.requests.find((r) => r.origin !== `chrome-extension://${live}` || (r.method !== 'OPTIONS' && r.header !== '1'));
+    if (!price.requests.length || wrong) throw new Error(JSON.stringify(wrong ?? 'no requests'));
+  });
+  await check('live: without the server it says how to start it, and the page price still shows', async () => {
+    priceServer.close();
+    priceServer.closeAllConnections();
+    await side.send('Page.reload');
+    await shows(side, "The price server isn't running", 'npm.cmd run server', '£279.00');
+  });
 } catch (e) {
   failures++;
   console.log(`  FAIL  ${e.message}`);
@@ -266,9 +417,9 @@ try {
   clearTimeout(deadline);
   const closed = new Promise((r) => proc.once('exit', r));
   await Promise.race([send('Browser.close').catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
-  await Promise.race([closed, new Promise((r) => setTimeout(r, 3000))]);
+  await Promise.race([closed, new Promise((r) => setTimeout(r, 15_000))]);
   proc.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.log(`  (left a temporary folder behind: ${profile}: ${e.code})`); }
+  removeTemp();
 }
 console.log(failures ? `\n${failures} failed` : '\nAll extension checks passed');
 process.exit(failures ? 1 : 0);

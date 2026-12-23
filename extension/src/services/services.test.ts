@@ -1,19 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeChrome, kettle } from '../testing/fakeChrome';
-import { DEFAULT_DASHBOARD_URL, resolveDashboardUrl } from './dashboard';
 import { shouldRefresh } from './sightings';
-
-describe('resolveDashboardUrl', () => {
-  it.each([
-    ['https://app.example.com/', 'https://app.example.com'],
-    ['http://localhost:4000', 'http://localhost:4000'],
-    ['http://127.0.0.1:5173', 'http://127.0.0.1:5173'],
-  ])('accepts %s', (raw, out) => expect(resolveDashboardUrl(raw)).toBe(out));
-  it.each([undefined, '', 'nonsense', 'http://app.example.com', 'http://localhost.evil.com', 'javascript:alert(1)', 'chrome://settings'])(
-    'falls back for %s',
-    (raw) => expect(resolveDashboardUrl(raw)).toBe(DEFAULT_DASHBOARD_URL),
-  );
-});
 
 describe('shouldRefresh', () => {
   const at = (time: string, over = {}) => kettle({ observedAt: `2026-12-22T${time}:00.000Z`, ...over });

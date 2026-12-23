@@ -53,9 +53,13 @@ export interface CloudOptions {
   /** This device's storage, used when signed out and as the offline copy. */
   local: KeyValueStore;
   sessionStorage: SessionStorage;
-  /** Where emailed links (confirm, reset) return to: the dashboard's address. */
-  dashboardUrl: string;
-  /** True on the dashboard, which receives emailed links. False in the extension. */
+  /**
+   * The web page that emailed links (confirm, reset) return to. Without one,
+   * creating an account and resetting a password are refused. PricePilot has had
+   * no such page since its website was removed.
+   */
+  accountPageUrl?: string;
+  /** True on that page. False in the extension, which can't receive emailed links. */
   handlesEmailLinks: boolean;
 }
 

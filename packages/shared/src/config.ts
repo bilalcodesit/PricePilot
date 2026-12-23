@@ -12,7 +12,7 @@ export function resolveDataMode(value: unknown): DataMode {
  * This is the rule that keeps demo data and real data apart.
  */
 export function allowedSources(mode: DataMode): readonly PriceSource[] {
-  return mode === 'demo' ? ['demo'] : ['live', 'user_observed'];
+  return mode === 'demo' ? ['demo'] : ['live', 'user_observed', 'scraped'];
 }
 
 /** True if a price from `source` may be displayed in `mode`. */

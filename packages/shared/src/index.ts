@@ -15,3 +15,6 @@ export * from './productSource';
 export * from './preferences';
 export * from './detection';
 export * from './watchlistEntry';
+export * from './live';
+export * from './liveCompare';
+export * from './liveClient';

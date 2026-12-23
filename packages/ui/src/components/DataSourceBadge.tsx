@@ -18,6 +18,11 @@ const config: Record<PriceSource, { label: string; className: string; title: str
     className: 'border-solid',
     title: "Read from the retailer's page when you had it open.",
   },
+  scraped: {
+    label: 'Read from shop',
+    className: 'border-solid',
+    title: "Read from the shop's page by PricePilot on this computer. Not an official price feed.",
+  },
 };
 
 /**

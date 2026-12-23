@@ -11,7 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-/** Open the dashboard at an address, with whatever this browser already holds. */
+/** Open a page that receives emailed links, with whatever this browser already holds. */
 function open(address: string, storage = createTestStorage()) {
   window.history.replaceState(null, '', address);
   const { account } = createCloud(
@@ -20,7 +20,7 @@ function open(address: string, storage = createTestStorage()) {
       anonKey: 'sb_publishable_test',
       local: createMemoryStore(),
       sessionStorage: storage.storage,
-      dashboardUrl: 'https://dash.test',
+      accountPageUrl: 'https://site.test/account',
       handlesEmailLinks: true,
     },
     { fetch: server.fetch },

@@ -182,7 +182,7 @@ export function PriceHistoryChart({ points, source, targetPrice, height = 200, n
 
             {stats && (
               <div className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
-                <Stat label="Current" value={formatMoney(stats.current)} />
+                <Stat label={source === 'scraped' ? 'Latest' : 'Current'} value={formatMoney(stats.current)} />
                 <Stat label="Lowest" value={formatMoney(stats.lowest)} hint={shortDate(stats.lowestDate)} />
                 <Stat label="Average" value={formatMoney(stats.average)} />
                 <Stat label="Highest" value={formatMoney(stats.highest)} hint={shortDate(stats.highestDate)} />

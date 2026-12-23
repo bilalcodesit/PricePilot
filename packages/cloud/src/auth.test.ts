@@ -24,8 +24,8 @@ async function signedInCloud(options: Parameters<typeof startCloud>[1] = {}) {
   await until(() => expect(cloud.account.getState().status).toBe('signed_in'));
   return cloud;
 }
-async function signedOutCloud() {
-  const cloud = startCloud(server);
+async function signedOutCloud(options: Parameters<typeof startCloud>[1] = {}) {
+  const cloud = startCloud(server, options);
   await until(() => expect(cloud.account.getState().status).toBe('signed_out'));
   return cloud;
 }
@@ -33,7 +33,7 @@ async function signedOutCloud() {
 describe('without usable settings', () => {
   it('keeps everything on the device and never touches the network', async () => {
     const local = createMemoryStore();
-    const cloud = createCloud({ url: undefined, anonKey: undefined, local, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, dashboardUrl: 'https://dash.test', handlesEmailLinks: true }, { fetch: server.fetch });
+    const cloud = createCloud({ url: undefined, anonKey: undefined, local, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, accountPageUrl: 'https://site.test/account', handlesEmailLinks: true }, { fetch: server.fetch });
     expect(cloud.store).toBe(local);
     expect(cloud.account.getState()).toEqual({ status: 'unavailable' });
     expect(cloud.account.getState()).toBe(cloud.account.getState());
@@ -78,12 +78,12 @@ describe('signing in', () => {
 });
 
 describe('creating an account', () => {
-  it('asks for email confirmation and sends people back to the dashboard', async () => {
+  it('asks for email confirmation and sends people back to the account page', async () => {
     server.on('POST /auth/v1/signup', json(session().user));
     const { account } = await signedOutCloud();
     expect(await account.signUp('ann@example.test', PASSWORD)).toEqual({ ok: true, needsEmailConfirmation: true });
     const [request] = server.to('/auth/v1/signup');
-    expect(request!.query.redirect_to).toBe('https://dash.test/account');
+    expect(request!.query.redirect_to).toBe('https://site.test/account');
     expect(request!.body).toMatchObject({ code_challenge: expect.any(String), code_challenge_method: 's256' });
   });
 
@@ -95,6 +95,14 @@ describe('creating an account', () => {
       expect(await account.signUp('ann@example.test', PASSWORD)).toEqual({ ok: true, needsEmailConfirmation: true });
     },
   );
+
+  it('is refused, along with password resets, when no page can receive the emailed link', async () => {
+    const { account } = await signedOutCloud({ accountPageUrl: undefined });
+    expect(await account.signUp('ann@example.test', PASSWORD)).toEqual({ ok: false, message: MESSAGES.noAccountPage });
+    expect(await account.requestPasswordReset('ann@example.test')).toEqual({ ok: false, message: MESSAGES.noAccountPage });
+    expect(server.to('/auth/v1/signup')).toEqual([]);
+    expect(server.to('/auth/v1/recover')).toEqual([]);
+  });
 
   it('signs in straight away when no confirmation is needed', async () => {
     server.on('POST /auth/v1/signup', json(session()));
@@ -115,7 +123,7 @@ describe('password reset', () => {
     server.on('POST /auth/v1/recover', json({}));
     const { account } = await signedOutCloud();
     expect(await account.requestPasswordReset('ann@example.test')).toEqual({ ok: true });
-    expect(server.to('/auth/v1/recover')[0]!.query.redirect_to).toBe('https://dash.test/account?reset=1');
+    expect(server.to('/auth/v1/recover')[0]!.query.redirect_to).toBe('https://site.test/account?reset=1');
   });
 
   it("doesn't let a failure show that an address has an account", async () => {

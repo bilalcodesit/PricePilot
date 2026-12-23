@@ -4,7 +4,7 @@ import type { DataMode, Product } from './types';
 import { isValidProductId } from './watchlist';
 
 /**
- * Single entry point for product data used by the extension and dashboard.
+ * Single entry point for product data used by the extension.
  *
  * Demo mode: the built-in sample catalogue.
  * Live mode: will query the PricePilot backend (Milestones 4–5). Until then it
@@ -17,7 +17,7 @@ export type ProductResult =
 
 /**
  * `context`:
- *  - 'catalog' (default): judge the best available price — dashboard, watchlists.
+ *  - 'catalog' (default): judge the best available price — watchlists.
  *  - 'page': judge the offer on the retailer page the user is viewing — extension product view.
  */
 export function getProduct(

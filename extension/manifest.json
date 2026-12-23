@@ -33,7 +33,9 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.currys.co.uk/*"
+        "https://www.currys.co.uk/*",
+        "https://www.scan.co.uk/*",
+        "https://www.overclockers.co.uk/*"
       ],
       "js": [
         "content.js"

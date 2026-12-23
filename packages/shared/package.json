@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Core domain types and pure logic shared by extension, dashboard and backend.",
+  "description": "Core domain types and pure logic shared by the extension and the price server.",
   "exports": {
     ".": "./src/index.ts"
   },

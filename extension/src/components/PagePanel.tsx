@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react';
 import {
   DETECTABLE_RETAILERS,
@@ -17,7 +17,7 @@ import { listBrowsableProducts } from '../services/productService';
 
 const WHY: Record<UnreadableReason, string> = {
   no_product_data: "This page doesn't include product details in a form we can read.",
-  product_mismatch: 'The details on this page seem to describe a different product. Reloading the page usually fixes this.',
+  product_mismatch: "The details on this page seem to be for a different product, or one that isn't new. If it is new, try reloading the page.",
   ambiguous_price: "There's more than one price for this product, and we won't guess which one is yours. Try picking an exact version.",
   invalid_price: "We couldn't find a clear price in pounds for this product.",
 };
@@ -28,11 +28,13 @@ function DetectedCard({
   product,
   mode,
   withTarget,
+  compare,
   onOpenSample,
 }: {
   product: DetectedProduct;
   mode: DataMode;
   withTarget: boolean;
+  compare?: (product: DetectedProduct) => ReactNode;
   onOpenSample: (product: Product) => void;
 }) {
   const watchlist = useWatchlist();
@@ -95,24 +97,29 @@ function DetectedCard({
           <p className="mt-3 text-xs text-ink-muted">This page doesn't give a product code, so it can't be saved.</p>
         )}
         {error && <Notice tone="danger" className="mt-3">{error}</Notice>}
-        <p className="mt-3 text-xs text-ink-muted">
-          {sample ? (
-            <>
-              Live prices from other shops aren't connected yet.{' '}
-              <button
-                type="button"
-                onClick={() => onOpenSample(sample)}
-                className="font-semibold text-ink-strong underline underline-offset-2"
-              >
-                See the sample comparison
-              </button>{' '}
-              for this product, with made-up prices.
-            </>
-          ) : (
-            "Live prices from other shops aren't connected yet, so there's nothing to compare this with."
-          )}
-        </p>
+        {!compare && (
+          <p className="mt-3 text-xs text-ink-muted">
+            {mode === 'live' ? (
+              'Keep PricePilot open beside the page to compare this with other shops.'
+            ) : sample ? (
+              <>
+                Live prices from other shops aren't connected yet.{' '}
+                <button
+                  type="button"
+                  onClick={() => onOpenSample(sample)}
+                  className="font-semibold text-ink-strong underline underline-offset-2"
+                >
+                  See the sample comparison
+                </button>{' '}
+                for this product, with made-up prices.
+              </>
+            ) : (
+              "Live prices from other shops aren't connected yet, so there's nothing to compare this with."
+            )}
+          </p>
+        )}
       </Card>
+      {compare?.(product)}
       {withTarget && id && item && (
         <div>
           <PriceAlertForm
@@ -146,36 +153,41 @@ export function PagePanel({
   detection,
   mode,
   withTarget = false,
+  compare,
   onOpenSample,
 }: {
   detection: PageDetection | null;
   mode: DataMode;
   /** Offer a target price for saved products. Needs the side panel's room. */
   withTarget?: boolean;
+  /** Live mode: shows other shops' prices under the page's own. */
+  compare?: (product: DetectedProduct) => ReactNode;
   onOpenSample: (product: Product) => void;
 }) {
   if (detection?.status === 'product') {
     const { product } = detection;
     // Keyed by address so an error about one product never shows on another.
-    return <DetectedCard key={product.url} product={product} mode={mode} withTarget={withTarget} onOpenSample={onOpenSample} />;
+    return <DetectedCard key={product.url} product={product} mode={mode} withTarget={withTarget} compare={compare} onOpenSample={onOpenSample} />;
   }
   if (detection?.status === 'unreadable') {
     return <Message title="We can't read this price">{WHY[detection.reason]}</Message>;
   }
-  const later = Object.values(RETAILERS).filter((r) => !DETECTABLE_RETAILERS.includes(r.id));
   return (
     <Message title="No product on this page">
       <p>
         Open a product at{' '}
-        {DETECTABLE_RETAILERS.map((id) => (
-          <RetailerLink key={id} href={RETAILERS[id].homepage} className="font-semibold text-ink-strong underline underline-offset-2">
-            {RETAILERS[id].name}
-          </RetailerLink>
+        {DETECTABLE_RETAILERS.map((id, i, all) => (
+          <Fragment key={id}>
+            {i > 0 && (i === all.length - 1 ? ' or ' : ', ')}
+            <RetailerLink href={RETAILERS[id].homepage} className="font-semibold text-ink-strong underline underline-offset-2">
+              {RETAILERS[id].name}
+            </RetailerLink>
+          </Fragment>
         ))}{' '}
         and its price will appear here.
       </p>
       <p className="mt-2 text-xs text-ink-muted">
-        Still to come: {new Intl.ListFormat('en-GB').format(later.map((r) => r.name))}.
+        Argos can't be read yet, and PricePilot doesn't read Amazon.
       </p>
     </Message>
   );

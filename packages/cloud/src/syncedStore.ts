@@ -479,6 +479,8 @@ export function createSyncedStore({ local, remoteFor, onSignedOut }: SyncedStore
       return;
     }
     if (!updated) await pull(s, key);
+    // The account answered, so an earlier "can't reach your account" may be out of date. Ask again to find out.
+    if (s === scope) for (const failed of [...s.errors.keys()]) void pull(s, failed);
 
     // A newer sighting of a product removed elsewhere can be dropped quietly. A
     // price alert can't: the shopper thinks they have one.

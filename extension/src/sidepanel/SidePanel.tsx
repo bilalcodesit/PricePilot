@@ -1,17 +1,21 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import type { LiveClient } from '@pricepilot/shared';
 import { Card, CardHeader, Notice, ProductDetail, SegmentedControl, Spinner, useAccount, useComparisonHistory, useWatchlist } from '@pricepilot/ui';
 import { AccountLink, AccountPanel } from '../components/AccountPanel';
 import { AppHeader } from '../components/AppHeader';
 import { DemoProductPicker } from '../components/DemoProductPicker';
+import { OtherShops } from '../components/OtherShops';
 import { PagePanel } from '../components/PagePanel';
 import { RefreshFailed } from '../components/RefreshFailed';
+import { SettingsPanel } from '../components/SettingsPanel';
 import { WatchlistPanel } from '../components/WatchlistPanel';
 import { useActiveProduct } from '../hooks/useActiveProduct';
 import { usePanelTab, type PanelTab } from '../hooks/usePanelTab';
 import { useRefreshSaved } from '../hooks/useRefreshSaved';
 import { useSettings } from '../hooks/useSettings';
 import { useTabDetection } from '../hooks/useTabDetection';
+import { ComparePanel } from '../live/ComparePanel';
 import { getProduct, listBrowsableProducts } from '../services/productService';
 
 const Loading = () => (
@@ -20,8 +24,11 @@ const Loading = () => (
   </div>
 );
 
-/** Chrome side panel: this page, sample analysis, and the watchlist. */
-export function SidePanel() {
+/**
+ * Chrome side panel: this page, products being compared (or samples), and the watchlist.
+ * `client` talks to the local price server. It is never used in demo mode.
+ */
+export function SidePanel({ client }: { client: LiveClient }) {
   const { dataMode } = useSettings();
   const { detection, loading: detecting } = useTabDetection();
   const { active, loading, setActive } = useActiveProduct();
@@ -31,8 +38,24 @@ export function SidePanel() {
   const { state: account } = useAccount();
   const [requested, setTab] = usePanelTab();
   const hidden =
-    (requested === 'samples' && dataMode === 'live') || (requested === 'account' && account.status === 'unavailable');
+    (requested === 'samples' && dataMode === 'live') || (requested === 'compare' && dataMode === 'demo') || (requested === 'account' && account.status === 'unavailable');
   const tab: PanelTab = hidden ? 'page' : requested;
+
+  // Live mode: how many products are being compared, and which one is open in full.
+  const live = dataMode === 'live';
+  const [count, setCount] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const page = detection?.status === 'product' ? detection.product : null;
+  // The other screens count for themselves. This is only for the number on the tab.
+  const needsCount = live && !detecting && count === null && tab !== 'compare' && !(tab === 'page' && page);
+  useEffect(() => {
+    if (!needsCount) return;
+    let wanted = true;
+    client.listProducts().then((list) => wanted && setCount(list.length), () => {});
+    return () => {
+      wanted = false;
+    };
+  }, [needsCount, client]);
 
   const result = useMemo(() => (active ? getProduct(active.productId, dataMode, { context: 'page' }) : null), [active, dataMode]);
   const view = result?.status === 'ok' ? result.view : null;
@@ -44,7 +67,7 @@ export function SidePanel() {
 
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'page', label: 'This page' },
-    ...(dataMode === 'demo' ? [{ value: 'samples' as const, label: 'Samples' }] : []),
+    live ? { value: 'compare', label: `Compare${count ? ` (${count})` : ''}` } : { value: 'samples', label: 'Samples' },
     { value: 'watchlist', label: `Watchlist${watchlist.items.length ? ` (${watchlist.items.length})` : ''}` },
   ];
 
@@ -53,21 +76,43 @@ export function SidePanel() {
     setTab('samples');
   };
 
+  const openCompared = (id: string) => {
+    setSelected(id);
+    setTab('compare');
+  };
+  const changeTab = (next: PanelTab) => {
+    // Pressing Compare again goes back to the whole list.
+    if (next === 'compare' && tab === 'compare') setSelected(null);
+    setTab(next);
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <AppHeader mode={dataMode} action={<AccountLink onOpen={() => setTab('account')} />} />
+      <AppHeader mode={dataMode} onSettings={() => setTab('settings')} action={<AccountLink onOpen={() => setTab('account')} />} />
       <div className="bg-surface px-4 pt-1">
-        <SegmentedControl ariaLabel="Section" size="md" options={tabs} value={tab} onChange={setTab} />
+        <SegmentedControl ariaLabel="Section" size="md" options={tabs} value={tab} onChange={changeTab} />
       </div>
 
       <main className="flex-1 space-y-3 p-3">
-        {refreshFailed && tab !== 'samples' && tab !== 'account' && <RefreshFailed />}
+        {refreshFailed && (tab === 'page' || tab === 'watchlist') && <RefreshFailed />}
         {tab === 'account' ? (
           <AccountPanel />
+        ) : tab === 'settings' ? (
+          <SettingsPanel mode={dataMode} />
+        ) : tab === 'compare' ? (
+          <ComparePanel client={client} page={page} selected={selected} onSelect={setSelected} onCount={setCount} />
         ) : tab === 'watchlist' ? (
           <WatchlistPanel mode={dataMode} onOpen={openSample} />
         ) : tab === 'page' ? (
-          detecting ? <Loading /> : <PagePanel detection={detection} mode={dataMode} withTarget onOpenSample={(p) => openSample(p.id)} />
+          detecting ? <Loading /> : (
+            <PagePanel
+              detection={detection}
+              mode={dataMode}
+              withTarget
+              compare={live ? (p) => <OtherShops page={p} client={client} onOpen={openCompared} onCount={setCount} /> : undefined}
+              onOpenSample={(p) => openSample(p.id)}
+            />
+          )
         ) : loading ? (
           <Loading />
         ) : view ? (
@@ -82,7 +127,7 @@ export function SidePanel() {
               </button>
               <span className="text-ink-muted">Made-up prices, for testing</span>
             </div>
-            <ProductDetail view={view} layout="narrow" />
+            <ProductDetail view={view} />
           </>
         ) : (
           <>

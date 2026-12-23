@@ -52,4 +52,4 @@ shown to the user.
 
 - **Extension product view:** judges the offer on the retailer page the user is
   viewing (and shows how much they'd save elsewhere).
-- **Dashboard & watchlists:** judges the best available price.
+- **Watchlist:** judges the best available price.

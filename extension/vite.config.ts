@@ -48,6 +48,8 @@ export default defineConfig({
     // UI chunk (React, Recharts and sign-in) has no download cost.
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
+      // The shared package only defines things, so what a page doesn't use needn't be loaded.
+      treeshake: { moduleSideEffects: (id) => !/packages[\\/]shared[\\/]src/.test(id) },
       input: {
         popup: r('popup.html'),
         sidepanel: r('sidepanel.html'),
@@ -57,6 +59,9 @@ export default defineConfig({
         // The manifest refers to "background.js", so it needs a fixed name.
         entryFileNames: (chunk) =>
           chunk.name === 'background' ? 'background.js' : 'assets/[name]-[hash].js',
+        // Kept apart, with the setting below, so the background worker never loads
+        // the code that talks to the local price server. Only the side panel does.
+        codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: 'live', test: /packages[\/]shared[\/]src[\/]live/ }] },
       },
     },
   },

@@ -1,9 +1,9 @@
 /*
  * PricePilot design tokens (Tailwind CSS v4 theme).
  *
- * Import AFTER `@import "tailwindcss";` in each app's entry stylesheet.
+ * Import AFTER `@import "tailwindcss";` in the entry stylesheet.
  * Every colour, radius, shadow and font used in the product comes from here,
- * which is what keeps the extension and dashboard visually consistent.
+ * which is what keeps the screens visually consistent.
  */
 
 @theme {
