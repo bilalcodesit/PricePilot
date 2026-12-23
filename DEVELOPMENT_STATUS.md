@@ -45,10 +45,13 @@ As an extension only, later on 2026-12-23:
 - **1,241 automated tests**, the type-check and the build pass. There are fewer tests than before because the website's own went with it.
 - **25 checks in real Chrome** pass, and so does `npm run test:live`: the real server and the side panel working together, with pretend shops.
 - `npm run test:accounts` passes, on a practice database. It found that "can't reach your account" stayed on screen after a save had worked. Fixed, with a test.
-- The readers gave the right details from saved real pages from Scan and Overclockers. Neither shop's live website has been opened with the extension yet.
+- The readers gave the right details from saved real pages from Scan and Overclockers.
+- **The owner compared real prices in the extension**, using their own Chrome: a Samsung 990 Pro 2TB SSD, £395.99 at Scan and £399.95 at Overclockers. Both prices matched the shops' own pages, and the two were matched by part number (MZ-V9P2T0BW). The Scan page was added with **Add the open page**, so the extension recognised it on the live website. The server reused prices it had read earlier that day.
 
 ### Not proven yet
-- Real prices in the extension. The owner has seen them only in the dashboard.
+- More than one product. Only the Samsung SSD has been compared with real prices.
+- **Refresh prices** in the extension at a real shop. It has only been tested with pretend shops.
+- Choosing another version of a product on a real Scan or Overclockers page while the side panel is open.
 - Pages that are unusually large or complicated are refused as "too big to read safely". No real page we have comes close, but Currys and Argos pages haven't been measured.
 
 ### Limits
@@ -61,8 +64,10 @@ As an extension only, later on 2026-12-23:
 - You can track up to 50 products, with up to 8 shop pages each.
 
 ### Left to do
-1. The owner tries real prices in the extension.
-2. Decide when to merge `feature/scraping` and `feature/extension-only`.
+1. Try more real products, and refresh their prices on another day.
+2. Before Milestone 6, decide whether PricePilot may check shops on a schedule. Today it visits a shop only when asked.
+
+`feature/scraping` and `feature/extension-only` were merged into `master` on 2026-12-23.
 
 ## Milestone 4 — Accounts and saved products (accounts switched off for now)
 
