@@ -17,7 +17,7 @@ function LeftAlone({ client }: { client: LiveClient }) {
   return (
     <Card className="p-4">
       <h2 className="text-base font-bold text-ink-strong">Shops we're leaving alone</h2>
-      <p className="mt-0.5 text-xs text-ink-muted">If a shop turns PricePilot away, we don't ask again for a day.</p>
+      <p className="mt-0.5 text-xs text-ink-muted">If a shop turns PricePilot away, we leave it alone for a day. After that, we ask again only when you refresh.</p>
       <ul className="mt-2 space-y-1.5 text-sm">
         {shops.map(({ retailer, blockedUntil }) => (
           <li key={retailer}>

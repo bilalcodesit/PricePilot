@@ -85,7 +85,7 @@ describe('saving the product on the page', () => {
     await user.type(await screen.findByLabelText(/target price/i), '50');
     await user.click(await button(/set alert/i));
     await waitFor(async () => expect((await list())[0]).toMatchObject({ targetPrice: 5000, detected: { title: kettle().title } }));
-    expect(screen.getByText(/can't send notifications yet/)).toBeTruthy();
+    expect(screen.getByText(/don't send notifications/)).toBeTruthy();
     cleanup();
     setup({ app: <Popup />, page: kettle(), items: [saved()] });
     await button(/saved/i);
@@ -236,6 +236,7 @@ describe('settings', () => {
     const { user } = setup();
     await user.click(await button(/^settings$/i));
     expect(await screen.findByRole('heading', { name: 'Demo mode' })).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
     await user.click(await button(/^clear saved data$/i));
     expect(document.activeElement?.textContent).toBe('Keep it');
     await user.keyboard('{Escape}');

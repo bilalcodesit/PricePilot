@@ -137,7 +137,7 @@ describe('comparing the open page with other shops', () => {
 describe('moving between the page and the comparison', () => {
   it('opens the same product in full, inside the panel', async () => {
     const view = product([own(), scan()]);
-    await open({ listProducts: async () => [view], getProduct: vi.fn(async () => view), status: async () => ({ ok: true, shops: [] }) });
+    await open({ listProducts: async () => [view], getProduct: vi.fn(async () => view), status: async () => ({ ok: true, dailyChecks: true, shops: [] }) });
     await press('See details');
     expect(screen.getByRole('tab', { name: 'Compare (1)' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('button', { name: 'All products' })).toBeTruthy();
@@ -224,5 +224,100 @@ describe('who may use the server', () => {
   it('is not used by the popup, which points to the side panel', async () => {
     await open(never, kettle(), <Popup />);
     expect(text()).toContain('Keep PricePilot open beside the page to compare this with other shops.');
+  });
+});
+
+describe('settings', () => {
+  const CHECKS = 'Check prices once a day';
+  const NOTIFY = 'Notify me when a price reaches my target';
+  const status = (dailyChecks: boolean) => ({ ok: true as const, dailyChecks, shops: [] });
+  const settings = async (client: Partial<LiveClient>) => {
+    await open({ listProducts: async () => [], ...client });
+    await press('Settings');
+  };
+  const isOn = (name: string) => screen.getByRole('switch', { name }).getAttribute('aria-checked');
+  const flip = async (name: string) => {
+    const it = screen.getByRole('switch', { name });
+    it.focus();
+    fireEvent.click(it);
+    await wait();
+  };
+
+  it('switches the daily check off and on at the server', async () => {
+    const setDailyChecks = vi.fn(async (on: boolean) => status(on));
+    await settings({ status: async () => status(true), setDailyChecks });
+    expect(isOn(CHECKS)).toBe('true');
+    expect(text()).toContain("Only while the price server is running, and only for products you've added.");
+    expect(text()).toContain("it's left alone until you press Refresh prices");
+    await flip(CHECKS);
+    expect(isOn(CHECKS)).toBe('false');
+    await flip(CHECKS);
+    expect(isOn(CHECKS)).toBe('true');
+    expect(setDailyChecks.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('leaves the daily check as it was when saving fails', async () => {
+    await settings({ status: async () => status(true), setDailyChecks: async () => { throw new LiveError('server_error', 'Your disk is full.'); } });
+    await flip(CHECKS);
+    expect(isOn(CHECKS)).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain('Your disk is full.');
+  });
+
+  it("shows no made-up state while the server isn't running, and recovers", async () => {
+    const stopped = new LiveError('not_running', 'x');
+    const read = vi.fn().mockRejectedValueOnce(stopped).mockRejectedValueOnce(stopped).mockResolvedValue(status(false));
+    await settings({ status: read });
+    expect(screen.queryByRole('switch', { name: CHECKS })).toBeNull();
+    expect(text()).toContain("The price server isn't running, so this can't be changed just now.");
+    // The other one is kept in the browser.
+    expect(isOn(NOTIFY)).toBe('true');
+    await press('Try again');
+    expect(text()).toContain('Still no luck.');
+    await press('Try again');
+    expect(isOn(CHECKS)).toBe('false');
+    expect(document.activeElement).toBe(screen.getByRole('switch', { name: CHECKS }));
+  });
+
+  it('says so if the server stops before a change, without losing the focus', async () => {
+    await settings({ status: async () => status(true), setDailyChecks: async () => { throw new LiveError('not_running', 'x'); } });
+    await flip(CHECKS);
+    expect(screen.queryByRole('switch', { name: CHECKS })).toBeNull();
+    expect(text()).toContain("this can't be changed just now");
+    expect(document.activeElement?.textContent).toBe('Try again');
+    await press('Try again');
+    expect(isOn(CHECKS)).toBe('true');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the notification setting in this browser', async () => {
+    await settings({ status: async () => status(true) });
+    await flip(NOTIFY);
+    expect(isOn(NOTIFY)).toBe('false');
+    expect(chromeFake.local.data.notificationPrefs).toEqual({ browser: false, email: false });
+    vi.spyOn(chromeFake.local, 'set').mockRejectedValue(new Error('No space left.'));
+    await flip(NOTIFY);
+    expect(isOn(NOTIFY)).toBe('false');
+    expect(screen.getByRole('alert').textContent).toContain('No space left.');
+  });
+
+  it("says so when the notification setting can't be read", async () => {
+    const get = chromeFake.local.get;
+    vi.spyOn(chromeFake.local, 'get').mockImplementation(async (key) => {
+      if (key === 'notificationPrefs') throw new Error('broken');
+      return get(key);
+    });
+    await settings({ status: async () => status(true) });
+    expect(screen.queryByRole('switch', { name: NOTIFY })).toBeNull();
+    expect(text()).toContain("We couldn't read this setting");
+  });
+
+  it('says that clearing saved data resets the notification setting', async () => {
+    await chromeFake.local.set({ notificationPrefs: { browser: false, email: false } });
+    await settings({ status: async () => status(true) });
+    await press('Clear saved data');
+    expect(text()).toContain('your notification setting');
+    await press('Yes, remove');
+    expect(text()).toContain('Notifications are on again.');
+    expect(isOn(NOTIFY)).toBe('true');
   });
 });

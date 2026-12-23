@@ -17,6 +17,7 @@ import { ConfirmRemove } from './ConfirmRemove';
 import { Failure } from './Failure';
 import { LiveProblem } from './LiveProblem';
 import { RefreshPrices } from './RefreshPrices';
+import { TargetPrice } from './TargetPrice';
 import { useLiveProduct, type Live } from './useLive';
 import { bestPrice, deliveryText, formatDayTime, lastCheckNote, problemText, productName, shopName, unreadReference } from './wording';
 
@@ -182,7 +183,7 @@ function History({ view }: { view: LiveProductView }) {
       <p className="mt-1 text-sm">
         {only
           ? `The lowest confirmed price on ${new Date(`${only.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} was ${formatMoney(only.price)}, before delivery. A chart appears once prices have been read on a second day.`
-          : "Nothing recorded yet. Each day you refresh, the lowest confirmed price is kept here. Nothing is recorded on days you don't."}
+          : "Nothing recorded yet. Each day prices are checked, the lowest confirmed price is kept here. Nothing is recorded on other days."}
       </p>
     </Card>
   );
@@ -269,6 +270,7 @@ function Loaded({
           onRefresh={() => live.run(async (c) => live.set(await c.refreshProduct(view.id)))}
         />
       </Card>
+      <TargetPrice view={view} live={live} />
       <Listings
         view={view}
         onRemove={(l) =>
