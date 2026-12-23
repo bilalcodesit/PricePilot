@@ -2,15 +2,44 @@
 
 **Never overpay for technology again.**
 
-PricePilot is a UK-focused Chrome extension that detects tech products as you
-shop, compares prices across retailers, tracks price history, sends price-drop
-alerts and gives every deal an explainable score.
+PricePilot is a Chrome extension for UK tech shoppers. Open a product at one shop
+and it shows what the same product costs at others, in a panel beside the page.
 
-> **Current stage:** Milestone 5 in progress (comparing real prices, on one laptop, for personal use). See
-> [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for progress.
+It's a personal project that runs on your own computer. It isn't in the Chrome
+Web Store.
 
-PricePilot is a Chrome extension and nothing else to look at: there is no website.
-Real prices also need a small price server running on your own computer.
+| On a shop's page | Comparing shops |
+|---|---|
+| <img src="docs/images/this-page.png" width="300" alt="The side panel on a Currys page, showing that Overclockers UK is £19.50 cheaper"> | <img src="docs/images/compare.png" width="300" alt="The Compare tab, listing Overclockers UK as cheapest, then Scan, with the reason Currys is left out"> |
+
+_The screenshots show a made-up test product and prices._
+
+## What it does
+
+- **Reads the product page you have open** at Currys, Scan or Overclockers UK: name, price and stock.
+- **Compares real prices** at Scan and Overclockers UK, from product pages you add.
+- **Keeps a price history** for each product, with a new point on each day you refresh.
+- **Saves products to a watchlist** with a target price, and shows when a saved price has reached it. It doesn't send notifications.
+- **Has a demo mode**, on by default, with clearly labelled sample prices. It also shows a [Deal Score](docs/DEAL_SCORE.md) that explains how good a price is.
+
+## How it works
+
+1. **The extension** reads the open page in your browser and shows everything in Chrome's side panel.
+2. **A small server on your own computer** reads the other shops' pages when you ask. It isn't hosted online, and it answers only your copy of the extension.
+3. **Matching** decides whether two pages sell the same product. The barcode must match, or the brand and part number. Similar names aren't enough, and anything unconfirmed is never ranked.
+4. **Doubtful prices are left out.** Used items, bundles, "from" prices and conflicting prices are refused, with a reason.
+
+The server follows each shop's rules for automated tools, waits at least 10
+seconds between requests to a shop, reuses a page for 6 hours, and leaves a shop
+alone for at least a day if it refuses.
+
+**Built with:** TypeScript, React, Tailwind CSS, Vite, Node.js, the Chrome
+Extensions API (Manifest V3) and Vitest, with over 1,200 automated tests.
+
+**Known limits:** Currys refuses automated visits, so its price is only read from
+a page you have open. Argos can't be read yet, and Amazon is left out on purpose.
+Accounts and syncing are partly built and switched off. [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)
+has the full picture.
 
 ## Requirements
 

@@ -12,9 +12,9 @@ _Last updated: 2026-12-23_
 | 2 | Frontend (popup, side panel, comparison, history chart, watchlist, dashboard — sample data) | ✅ Complete |
 | 3 | Chrome functionality (content scripts, first retailer extraction adapter) + visual redesign | ✅ Complete (checked on the real Currys site by the product owner) |
 | 4 | Backend (Supabase, migrations, auth, RLS, watchlist persistence) | ✅ Built. Accounts **switched off for now** (owner's decision, 2026-12-22): runs locally only |
-| 5 | Product intelligence (exact matching, comparing real prices, deal score) | 🔧 In progress. Real-price comparison built, for personal use on one laptop. Deal score v1 was built in M2 and uses sample data only |
-| 6 | Price tracking (scheduled collection, alerts, notifications) | Not started |
-| 7 | Final polish (bugs, security review, Chrome Web Store prep) | Not started |
+| 5 | Product intelligence (exact matching, comparing real prices, deal score) | ✅ Built. Real-price comparison is for personal use on one laptop. Deal score v1 was built in M2 and uses sample data only |
+| 6 | Price tracking (scheduled collection, alerts, notifications) | Not planned (owner's decision, 2026-12-23): PricePilot stays a personal project that runs only when used |
+| 7 | Final polish (bugs, security review, Chrome Web Store prep) | Security review done for live mode. Chrome Web Store prep not planned |
 
 ## Milestone 5 — Comparing real prices (on this laptop, for personal use)
 
@@ -64,8 +64,9 @@ As an extension only, later on 2026-12-23:
 - You can track up to 50 products, with up to 8 shop pages each.
 
 ### Left to do
-1. Try more real products, and refresh their prices on another day.
-2. Before Milestone 6, decide whether PricePilot may check shops on a schedule. Today it visits a shop only when asked.
+- Try more real products, and refresh their prices on another day.
+
+PricePilot visits a shop only when asked. Checking on a schedule was considered and turned down.
 
 `feature/scraping` and `feature/extension-only` were merged into `master` on 2026-12-23.
 
@@ -151,7 +152,7 @@ As an extension only, later on 2026-12-23:
 - The demo/live mode switch is a setting in `.env` (`VITE_PRICEPILOT_MODE`), not a button. After changing it, rebuild and reload the extension.
 - Live mode needs the price server running. It also needs the extension's ID in `.env`. Without the server, the side panel says how to start it and never falls back to sample data.
 - No product photos: category icons are used instead of hot-linking retailer images.
-- Price-alert notifications aren't sent yet (Milestone 6). The "Target reached" status is shown in the UI.
+- Price-alert notifications aren't sent. Milestone 6 would have added them. The "Target reached" status is shown in the UI.
 
 ## Required external accounts
 | Service | Purpose | Needed by |
