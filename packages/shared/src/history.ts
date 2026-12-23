@@ -9,7 +9,7 @@ import type { Availability, MinorUnits, Money } from './types';
  */
 
 export interface HistoryPoint {
-  /** UTC calendar date, YYYY-MM-DD. */
+  /** Calendar date in the UK, YYYY-MM-DD. */
   date: string;
   price: MinorUnits;
 }
@@ -45,10 +45,14 @@ export interface ObservationLike {
 
 const DAY_MS = 86_400_000;
 
-export function toUtcDate(iso: string): string | null {
+const UK_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** The day it was in the UK, so a check just after midnight in summer isn't filed under the day before. */
+export function toUkDate(iso: string): string | null {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
-  return new Date(t).toISOString().slice(0, 10);
+  const parts = Object.fromEntries(UK_DAY.formatToParts(t).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 /** Collapse observations (any number of retailers) into daily lowest prices. */
@@ -57,7 +61,7 @@ export function dailyLowest(observations: readonly ObservationLike[]): HistoryPo
   for (const o of observations) {
     if (o.availability === 'out_of_stock') continue;
     if (!Number.isSafeInteger(o.price.amount) || o.price.amount <= 0) continue;
-    const day = toUtcDate(o.observedAt);
+    const day = toUkDate(o.observedAt);
     if (!day) continue;
     const prev = byDay.get(day);
     if (prev === undefined || o.price.amount < prev) byDay.set(day, o.price.amount);

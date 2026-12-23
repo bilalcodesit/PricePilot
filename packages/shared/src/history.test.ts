@@ -115,3 +115,9 @@ describe('filterLastDays', () => {
     expect(filterLastDays(pts, 30, now).map((p) => p.price)).toEqual([2, 3]);
   });
 });
+
+it('files a price under the UK day, in summer and winter', () => {
+  const on = (observedAt: string) => dailyLowest([{ price: { amount: 100, currency: 'GBP' }, observedAt, availability: 'in_stock' }])[0]!.date;
+  expect(on('2026-07-01T23:30:00.000Z')).toBe('2026-07-02');
+  expect(on('2026-12-01T23:30:00.000Z')).toBe('2026-12-01');
+});
