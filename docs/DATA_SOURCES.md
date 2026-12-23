@@ -12,8 +12,8 @@ planning launch dates.
 - For **personal use on one laptop**, live mode reads individual product pages
   the owner adds (see below). This must be replaced by authorised feeds before
   any public launch.
-- PricePilot **does not** check shops on a schedule, bypass access
-  restrictions or evade anti-bot systems.
+- PricePilot **does not** bypass access restrictions or evade anti-bot systems. It
+  checks pages by itself at most once a day, and only while the server is open (see below).
 - **Demo mode**, with clearly labelled sample data, is still the default.
 - Price **history only starts when live collection starts**. Early on, deal
   scores will have low confidence — and the app says so.
@@ -23,7 +23,9 @@ planning launch dates.
 The local server (`npm run server`) is the only code that contacts a shop.
 These rules are built into it (`backend/src/scraping/fetcher`), not settings:
 
-- Only product pages the owner adds, and only when added or refreshed. Never search pages.
+- Only product pages the owner adds, and only when added, when refreshed, or for the once-a-day check. Never search pages.
+- The once-a-day check runs only while the server is open, and can be switched off in Settings.
+  It skips a shop that refused last time: only pressing Refresh asks that shop again.
 - `robots.txt` is obeyed. If it can't be read, the page isn't fetched.
 - At least 10 seconds between requests to the same shop, or longer if its `robots.txt`
   asks. If it asks for more than 10 minutes, its pages aren't fetched.

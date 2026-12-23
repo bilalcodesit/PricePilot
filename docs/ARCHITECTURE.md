@@ -92,11 +92,10 @@ compile them directly.
 5. **MV3 service-worker resilience.** Chrome suspends the background worker
    when idle. All listeners are registered synchronously at top level; no
    important state lives in memory — it lives in `chrome.storage`. Scheduled
-   work uses `chrome.alarms` (planned), which survives suspension.
-6. **Minimum permissions.** Currently `storage`, `sidePanel` and access to the
-   Currys, Scan and Overclockers sites. Other retailer domains, `notifications` and
-   `alarms` are added only in the milestone that needs them (see
-   `docs/SECURITY.md`).
+   work uses `chrome.alarms`, which survives suspension.
+6. **Minimum permissions.** Currently `storage`, `sidePanel`, `alarms`,
+   `notifications` and access to the Currys, Scan and Overclockers sites. Anything
+   more is added only when a feature needs it (see `docs/SECURITY.md`).
 
 ## 4. Data flow — product detection & comparison *(steps 1–3 built for Currys, Scan and Overclockers; the rest planned for a public version)*
 
@@ -119,7 +118,23 @@ The panel sends it the page's address, never the price on the page.
 5. Side panel shows cheapest verified offer, comparison table, price history
    and deal score with reasons.
 
-## 5. Data flow — price tracking & alerts *(planned, M6)*
+## 5. Data flow — price tracking & alerts
+
+**On one laptop, as built:**
+
+1. While the local server is open, it looks for pages due their once-a-day check:
+   when it starts, and about every hour. They join the same queue as a refresh, so
+   every rule about visiting shops still applies.
+2. After each check, `updateTarget` (`packages/shared/src/liveCompare.ts`) compares the
+   best confirmed price with the owner's target. `reachedAt` is set when it falls to the
+   target and cleared when it goes back above, so one value means one notification.
+3. Every 5 minutes, the background worker asks the local server for the products
+   (`extension/src/alerts`). It shows a notification for each new `reachedAt` and
+   remembers which it has shown.
+
+If the server or Chrome is closed, nothing runs.
+
+**For a public version *(not built)*:**
 
 1. Supabase Cron runs `collect-prices` on a schedule (e.g. every 6 hours,
    bounded by provider rate limits and feed refresh frequency).
@@ -128,7 +143,7 @@ The panel sends it the page's address, never the price on the page.
 3. `check-alerts` compares latest prices with active alerts on `watchlist_items`; when a
    target is met and the alert hasn't fired for this price drop
    (deduplication via `last_notified_at` + last notified price), it records it
-   (table to be designed in M6) and dispatches notifications per user preferences.
+   (table not designed yet) and dispatches notifications per user preferences.
 4. The extension polls for new alert events via `chrome.alarms` and shows a
    Chrome notification (production could add email / web push).
 
@@ -170,7 +185,7 @@ Source: `supabase/migrations`. Setup: `docs/SUPABASE_SETUP.md`.
 |---|---|---|
 | Provider(s) | Mock provider only | Local server reading pages the owner adds; authorised providers before any public launch |
 | Labels | "Sample data" on every price | "Read from shop" / "Seen on page" |
-| Writes to real history | Never | Yes, in `data/` on this laptop, when a price is added or refreshed |
+| Writes to real history | Never | Yes, in `data/` on this laptop, when a price is added, refreshed or checked for the day |
 | Accounts needed | None | None |
 
 Mode is set by `VITE_PRICEPILOT_MODE` (default `demo`) when the extension is built. It
