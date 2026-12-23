@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Accounts and cross-device sync (Supabase), shared by the extension and dashboard. Public keys only.",
+  "description": "Accounts and cross-device sync (Supabase), used by the extension. Public keys only.",
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts"

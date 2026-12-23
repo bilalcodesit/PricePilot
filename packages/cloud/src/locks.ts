@@ -1,5 +1,5 @@
 /**
- * One at a time, by name. The popup, side panel and every dashboard tab run
+ * One at a time, by name. The popup and side panel run
  * separately but share the same storage, so where the browser offers locks that
  * work across all of them, use those. Elsewhere it's one at a time in this page.
  */

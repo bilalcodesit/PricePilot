@@ -68,7 +68,7 @@ export function createCloud(options: CloudOptions, internal: { fetch?: typeof fe
   const auth = createAuth({
     client,
     sessionStorage: options.sessionStorage,
-    dashboardUrl: options.dashboardUrl,
+    accountPageUrl: options.accountPageUrl,
     openedFromLink,
     setUser: synced.setUser,
     cleaned: synced.cleaned,

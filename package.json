@@ -7,15 +7,12 @@
   "workspaces": [
     "packages/*",
     "extension",
-    "dashboard",
     "backend"
   ],
   "scripts": {
     "dev:extension": "npm run dev -w @pricepilot/extension",
-    "dev:dashboard": "npm run dev -w @pricepilot/dashboard",
-    "build": "npm run build -w @pricepilot/extension && npm run build -w @pricepilot/dashboard",
+    "build": "npm run build:extension",
     "build:extension": "npm run build -w @pricepilot/extension",
-    "build:dashboard": "npm run build -w @pricepilot/dashboard",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "node scripts/run.mjs vitest run",
     "test:watch": "node scripts/run.mjs vitest",

@@ -10,7 +10,6 @@ import { createHttpServer } from './http';
 import { runServer } from './run';
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop';
-const DASHBOARD = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
 describe('settings', () => {
   let dir: string;
@@ -27,13 +26,17 @@ describe('settings', () => {
     await writeFile(join(dir, 'env'), 'PRICEPILOT_EXTENSION_ID=\n');
     expect(readExtensionId(join(dir, 'env'))).toBeUndefined();
   });
-  it('allows the dashboard, and the extension once its id is set', () => {
-    expect(allowedOrigins(undefined)).toEqual({ origins: DASHBOARD, warning: null });
-    expect(allowedOrigins(ID)).toEqual({ origins: [...DASHBOARD, `chrome-extension://${ID}`], warning: null });
+  it('allows only the extension', () => {
+    expect(allowedOrigins(ID)).toEqual({ origins: [`chrome-extension://${ID}`], warning: null });
+  });
+  it('allows nothing until the id is set, and says how to set it', () => {
+    const { origins, warning } = allowedOrigins(undefined);
+    expect(origins).toEqual([]);
+    for (const part of ['PRICEPILOT_EXTENSION_ID', '.env', 'chrome://extensions', 'start it again']) expect(warning).toContain(part);
   });
   it.each(['*', ID.toUpperCase(), `${ID}a`, ID.slice(1), `${ID}/x`, 'z'.repeat(32)])('leaves out a wrong id: %s', (id) => {
     const { origins, warning } = allowedOrigins(id);
-    expect(origins).toEqual(DASHBOARD);
+    expect(origins).toEqual([]);
     expect(warning).toContain('PRICEPILOT_EXTENSION_ID');
     expect(warning).not.toContain(id);
   });

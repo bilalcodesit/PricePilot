@@ -6,7 +6,7 @@ import type { Availability, Money, ProductIdentifiers, RetailerId } from './type
 
 /**
  * Real prices, read from shop pages by the local server (/backend). This file is
- * the contract between the server, dashboard and extension. Types only.
+ * the contract between the server and the extension. Types only.
  */
 
 /** What one shop page says about its product. Where the page came from is the caller's to record. */

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Server-side provider adapters and scheduled jobs. Holds secrets; never bundled into the extension or dashboard.",
+  "description": "Server-side provider adapters and scheduled jobs. Holds secrets; never bundled into the extension.",
   "exports": {
     ".": "./src/index.ts"
   },

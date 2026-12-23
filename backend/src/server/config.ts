@@ -8,8 +8,6 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const DATA_DIR = join(ROOT, 'data');
 export const ENV_FILE = join(ROOT, '.env');
 
-const DASHBOARD_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
-
 /** The only setting the server needs. Everything else in .env is left alone, and nothing is ever printed. */
 export function readExtensionId(envFile: string): string | undefined {
   try {
@@ -20,15 +18,15 @@ export function readExtensionId(envFile: string): string | undefined {
   }
 }
 
+const HOW_TO_CONNECT =
+  "so PricePilot can't connect yet. Open chrome://extensions and copy the 32 letters shown as PricePilot's ID. " +
+  'In the .env file, put them after PRICEPILOT_EXTENSION_ID= and save. Then stop this server and start it again.';
+
+/** Only the owner's own copy of the extension is answered. Without its id, nothing is. */
 export function allowedOrigins(extensionId: string | undefined): { origins: string[]; warning: string | null } {
-  if (!extensionId) return { origins: [...DASHBOARD_ORIGINS], warning: null };
+  if (!extensionId) return { origins: [], warning: `PRICEPILOT_EXTENSION_ID isn't set in the .env file, ${HOW_TO_CONNECT}` };
   if (!/^[a-p]{32}$/.test(extensionId)) {
-    return {
-      origins: [...DASHBOARD_ORIGINS],
-      warning:
-        "PRICEPILOT_EXTENSION_ID in .env doesn't look right, so the Chrome extension can't connect yet. " +
-        'It should be the 32 letters shown under PricePilot at chrome://extensions. The dashboard still works.',
-    };
+    return { origins: [], warning: `PRICEPILOT_EXTENSION_ID in the .env file doesn't look right, ${HOW_TO_CONNECT}` };
   }
-  return { origins: [...DASHBOARD_ORIGINS, `chrome-extension://${extensionId}`], warning: null };
+  return { origins: [`chrome-extension://${extensionId}`], warning: null };
 }

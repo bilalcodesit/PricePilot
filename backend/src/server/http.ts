@@ -16,7 +16,7 @@ const MAX_BODY_BYTES = 8 * 1024;
 
 export interface HttpServerOptions {
   service: TrackingService;
-  /** Exact origins, e.g. http://localhost:5173. Nothing else is answered. */
+  /** Exact origins, e.g. chrome-extension://abc…. Nothing else is answered. */
   allowedOrigins: readonly string[];
   /** 0 picks any free port. */
   port?: number;

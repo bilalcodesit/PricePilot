@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrackingService } from '../scraping/contract';
 import { createHttpServer, describeError, type HttpServer } from './http';
 
-const DASHBOARD = 'http://localhost:5173';
 const EXTENSION = `chrome-extension://${'a'.repeat(32)}`;
 const SHOP_URL = 'https://www.scan.co.uk/products/an-ssd';
 
@@ -53,7 +52,7 @@ let logged: string[];
 async function start(requestTimeoutMs?: number) {
   server = createHttpServer({
     service,
-    allowedOrigins: [DASHBOARD, EXTENSION],
+    allowedOrigins: [EXTENSION],
     port: 0,
     requestTimeoutMs,
     logError: (l) => logged.push(l),
@@ -82,7 +81,7 @@ interface Got {
 }
 /** node:http, because a browser or fetch() won't let us send hostile headers. */
 function send({ method = 'GET', path = '/api/products', headers = {}, body }: Sent = {}): Promise<Got> {
-  const all: Record<string, string | undefined> = { Origin: DASHBOARD, 'X-PricePilot': '1', ...headers };
+  const all: Record<string, string | undefined> = { Origin: EXTENSION, 'X-PricePilot': '1', ...headers };
   if (body !== undefined && !('Content-Type' in headers)) all['Content-Type'] = 'application/json';
   const given = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as Record<string, string>;
   return new Promise((resolve, reject) => {
@@ -106,10 +105,10 @@ function send({ method = 'GET', path = '/api/products', headers = {}, body }: Se
 const untouched = () => Object.values(service).every((f) => f.mock.calls.length === 0);
 
 describe('who may use it', () => {
-  it.each([DASHBOARD, EXTENSION])('answers %s', async (origin) => {
-    const r = await send({ headers: { Origin: origin } });
+  it('answers the extension', async () => {
+    const r = await send();
     expect(r.status).toBe(200);
-    expect(r.headers['access-control-allow-origin']).toBe(origin);
+    expect(r.headers['access-control-allow-origin']).toBe(EXTENSION);
     expect(r.headers['access-control-allow-credentials']).toBeUndefined();
   });
 
@@ -117,9 +116,9 @@ describe('who may use it', () => {
     ['missing', undefined],
     ['null', 'null'],
     ['another website', 'https://evil.example'],
-    ['a longer name that starts the same', `${DASHBOARD}.evil.example`],
-    ['a different port', 'http://localhost:5174'],
-    ['different capitals', 'http://LOCALHOST:5173'],
+    ['a longer name that starts the same', `${EXTENSION}.evil.example`],
+    ['a page on this computer', 'http://localhost:5173'],
+    ['different capitals', EXTENSION.toUpperCase()],
     ['another extension', `chrome-extension://${'b'.repeat(32)}`],
     ['empty', ''],
   ])('refuses an Origin that is %s, and says nothing about who is allowed', async (_n, origin) => {
@@ -144,7 +143,7 @@ describe('who may use it', () => {
   });
 
   it('refuses an old-style request with no Host at all', async () => {
-    const reply = await raw(`GET /api/products HTTP/1.0\r\nOrigin: ${DASHBOARD}\r\nX-PricePilot: 1\r\n\r\n`);
+    const reply = await raw(`GET /api/products HTTP/1.0\r\nOrigin: ${EXTENSION}\r\nX-PricePilot: 1\r\n\r\n`);
     expect(reply).toMatch(/^HTTP\/1\.1 403/);
     expect(untouched()).toBe(true);
   });
@@ -173,7 +172,7 @@ describe('preflight', () => {
     const r = await send({ method: 'OPTIONS', headers: ask });
     expect(r.status).toBe(204);
     expect(r.headers).toMatchObject({
-      'access-control-allow-origin': DASHBOARD,
+      'access-control-allow-origin': EXTENSION,
       'access-control-allow-methods': 'GET, POST, DELETE',
       'access-control-allow-headers': 'Content-Type, X-PricePilot',
       'access-control-max-age': '600',
@@ -237,7 +236,7 @@ describe('what may be sent', () => {
     const big = JSON.stringify({ url: 'a'.repeat(9000) });
     expect((await post(big)).status).toBe(413);
     const chunked = await raw(
-      `POST /api/products HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${DASHBOARD}\r\nX-PricePilot: 1\r\n` +
+      `POST /api/products HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${EXTENSION}\r\nX-PricePilot: 1\r\n` +
         `Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n2400\r\n${'a'.repeat(0x2400)}\r\n`,
     );
     expect(chunked).toMatch(/^HTTP\/1\.1 413/);
@@ -248,7 +247,7 @@ describe('what may be sent', () => {
     await server.stop();
     await start(200);
     const reply = await raw(
-      `POST /api/products HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${DASHBOARD}\r\nX-PricePilot: 1\r\n` +
+      `POST /api/products HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${EXTENSION}\r\nX-PricePilot: 1\r\n` +
         'Content-Type: application/json\r\nContent-Length: 50\r\n\r\n{"url"',
     );
     expect(reply).not.toMatch(/^HTTP\/1\.1 2/);
@@ -355,7 +354,7 @@ describe('answers', () => {
 it('works with the real client, for every method', async () => {
   const client = createLiveClient({
     baseUrl: `http://127.0.0.1:${port}`,
-    fetch: (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as object), Origin: DASHBOARD } }),
+    fetch: (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as object), Origin: EXTENSION } }),
   });
   expect((await client.status()).shops).toHaveLength(1);
   expect(await client.listProducts()).toEqual([view()]);

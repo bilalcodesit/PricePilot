@@ -75,7 +75,7 @@ export function startCloud(
       url: 'https://test.supabase.co',
       anonKey: 'sb_publishable_test',
       sessionStorage: storage,
-      dashboardUrl: 'https://dash.test/',
+      accountPageUrl: 'https://site.test/account',
       handlesEmailLinks: false,
       ...options,
       local,

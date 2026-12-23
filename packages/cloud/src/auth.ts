@@ -39,7 +39,7 @@ export type AuthApi = Omit<AccountApi, 'getSync' | 'refresh'> & {
 export interface AuthOptions {
   client: SupabaseClient;
   sessionStorage: SessionStorage;
-  dashboardUrl: string;
+  accountPageUrl?: string;
   /** The page was opened from an emailed link that still has to be checked. */
   openedFromLink: boolean;
   /** Point the synced store at this person, before any screen hears about the change. */
@@ -100,7 +100,7 @@ function passwordProblem(password: string): string | null {
 
 export function createAuth(options: AuthOptions): AuthApi {
   const { client, sessionStorage, setUser } = options;
-  const accountUrl = `${options.dashboardUrl.replace(/\/+$/, '')}/account`;
+  const { accountPageUrl } = options;
 
   let state: AccountState = { status: 'loading' };
   let linkProblem: SyncState | null = null;
@@ -321,6 +321,7 @@ export function createAuth(options: AuthOptions): AuthApi {
 
     signUp: (email, password) =>
       attempt(async () => {
+        if (!accountPageUrl) return { ok: false as const, message: MESSAGES.noAccountPage };
         const address = email.trim();
         if (!isEmail(address)) return { ok: false as const, message: "That email address doesn't look right." };
         const problem = passwordProblem(password);
@@ -329,7 +330,7 @@ export function createAuth(options: AuthOptions): AuthApi {
         const { data, error } = await client.auth.signUp({
           email: address,
           password,
-          options: { emailRedirectTo: accountUrl },
+          options: { emailRedirectTo: accountPageUrl },
         });
         // An address that's already registered looks exactly like a new one, so
         // nobody can use this form to find out who has an account.
@@ -349,10 +350,11 @@ export function createAuth(options: AuthOptions): AuthApi {
 
     requestPasswordReset: (email) =>
       attempt<AccountResult>(async () => {
+        if (!accountPageUrl) return { ok: false, message: MESSAGES.noAccountPage };
         const address = email.trim();
         if (!isEmail(address)) return { ok: false, message: "That email address doesn't look right." };
         await finishLeaving(); // or it would delete what the emailed link needs
-        const { error } = await client.auth.resetPasswordForEmail(address, { redirectTo: `${accountUrl}?reset=1` });
+        const { error } = await client.auth.resetPasswordForEmail(address, { redirectTo: `${accountPageUrl}?reset=1` });
         // Only "no connection" is reported. Every other failure, including "too
         // many emails", can happen only to addresses that have an account.
         if (error && isUnreachable(error) && !error.status) return failed(error);

@@ -23,7 +23,7 @@ export function listDemoProducts(now?: Date): Product[] {
 /**
  * @param simulatePageView  When true, pretend the user is viewing the product
  *   on its demo "viewing" retailer (extension product view). When false, the
- *   view judges the best available price (dashboard, watchlists).
+ *   view judges the best available price (watchlists).
  */
 export function getDemoProductView(productId: string, now?: Date, simulatePageView = false): ProductView | null {
   const catalog = getDemoCatalog(now);

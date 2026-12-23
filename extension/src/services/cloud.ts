@@ -1,6 +1,5 @@
 import { createCloud } from '@pricepilot/cloud';
 import { chromeStore } from './chromeStore';
-import { DASHBOARD_URL } from './dashboard';
 import { chromeSessionStorage } from './sessionStorage';
 
 /**
@@ -13,6 +12,5 @@ export const cloud = createCloud({
   anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
   local: chromeStore,
   sessionStorage: chromeSessionStorage,
-  dashboardUrl: DASHBOARD_URL,
   handlesEmailLinks: false,
 });

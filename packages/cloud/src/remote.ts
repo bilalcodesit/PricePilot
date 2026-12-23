@@ -43,6 +43,7 @@ export const MESSAGES = {
   signedOut: "You've been signed out. Sign in again to carry on.",
   limit: `You can save up to ${MAX_WATCHLIST_ITEMS} products.`,
   refused: "That couldn't be saved to your account.",
+  noAccountPage: 'PricePilot has no way to create an account or reset a password at the moment.',
 };
 
 /** One person's data in the account. Every method throws a RemoteError on failure. */

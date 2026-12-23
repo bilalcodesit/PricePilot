@@ -1,6 +1,6 @@
 /**
  * Minimal async key-value storage contract. The extension implements it with
- * chrome.storage.local, the dashboard with localStorage, and later Supabase
+ * chrome.storage.local, and Supabase
  * can sit behind the same shape. Values must be JSON-serialisable.
  */
 export interface KeyValueStore {

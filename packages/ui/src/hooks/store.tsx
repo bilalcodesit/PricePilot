@@ -17,8 +17,8 @@ import {
 } from '@pricepilot/shared';
 
 /**
- * React access to persisted user data. Each app supplies its own storage
- * (chrome.storage in the extension, localStorage in the dashboard; Supabase
+ * React access to persisted user data. The app supplies its own storage
+ * (chrome.storage in the extension; Supabase
  * from Milestone 4) via <StoreProvider>.
  */
 const StoreContext = createContext<KeyValueStore | null>(null);
